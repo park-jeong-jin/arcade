@@ -33,7 +33,7 @@ public class RoomCheck {
         checkArrows();
         checkTerritory();
         checkShell();
-        checkLolQuiz();
+        checkQuiz();
         checkColorMix();
         checkPairs();
         checkStreak();
@@ -126,7 +126,7 @@ public class RoomCheck {
         room.disconnect("b");
         rejects(() -> room.start("a"), "상대가 끊겨 있으면 시작 안 됨");
         room.resume("b", "b2", "영희");
-        rejects(() -> room.changeRules("a", new Rules(false, false, false, -1, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false)), "잘못된 제한시간");
+        rejects(() -> room.changeRules("a", new Rules(false, false, false, -1, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false)), "잘못된 제한시간");
         go(room, "a");
         check(room.deadline() > 0 && room.view("a").turnMs() <= 30_000, "기본 제한시간 30초");
         room.place("a", 0);
@@ -143,7 +143,7 @@ public class RoomCheck {
         room.timeOut();
         check(room.playing() && room.view("a2").moves().size() == 2 && room.view("a2").turn() == 0 && room.deadline() > 0, "백 차례에 시간 초과면 대신 두고 흑 차례");
         room.resign("b2");
-        room.changeRules("a2", new Rules(false, false, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false));
+        room.changeRules("a2", new Rules(false, false, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false));
         go(room, "a2");
         check(room.view("a2").turnMs() == null, "제한시간 없음");
 
@@ -183,10 +183,10 @@ public class RoomCheck {
 
     private static void checkForbidden() {
         Rules none = Rules.DEFAULT;
-        Rules no33 = new Rules(true, false, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false);
-        Rules no44 = new Rules(false, true, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false);
-        Rules no6 = new Rules(false, false, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false);
-        Rules all = new Rules(true, true, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false);
+        Rules no33 = new Rules(true, false, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false);
+        Rules no44 = new Rules(false, true, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false);
+        Rules no6 = new Rules(false, false, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false);
+        Rules all = new Rules(true, true, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false);
 
         // . 빈칸, X 흑, O 백, * 검사할 자리
         String three = "....... ...X... ...X... .XX*... ....... ....... .......";
@@ -205,7 +205,7 @@ public class RoomCheck {
         forbidden(none, "XXX*XX.", null, "장목 허용");
         forbidden(all, "...X... ...X... ...X... XXX*X.. ....... ....... .......", null, "5목이 되면 금수가 아님");
         // 세로 3을 열린 4로 만들 자리(위아래)가 모두 장목이면 진짜 3이 아니다
-        forbidden(new Rules(true, false, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false),
+        forbidden(new Rules(true, false, true, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false),
                 "......... XXX.XXX.. ...X..... .XX*..... ...X..... XXX.XXX.. .........", null, "거짓 3-3");
         forbidden(no33,
                 "......... XXX.XXX.. ...X..... .XX*..... ...X..... XXX.XXX.. .........", "3-3", "장목이 허용이면 진짜 3-3");
@@ -340,8 +340,8 @@ public class RoomCheck {
         check(four.winner() == 0 && four.results().get(0).equals("4S"), "4자리 4S 승리");
         Room room = new Room(1, "방", GameType.BASEBALL);
         room.enter("a", "가", false);
-        rejects(() -> room.changeRules("a", new Rules(false, false, false, 30, 6, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false)), "자릿수 범위");
-        room.changeRules("a", new Rules(false, false, false, 30, 5, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false));
+        rejects(() -> room.changeRules("a", new Rules(false, false, false, 30, 6, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false)), "자릿수 범위");
+        room.changeRules("a", new Rules(false, false, false, 30, 5, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false));
     }
 
     /** 여럿이 하는 추측 게임: 돌아가며 두고, 빠진 사람은 건너뛰고, 혼자 남으면 이긴다 */
@@ -479,7 +479,7 @@ public class RoomCheck {
         rejects(() -> room.start("a"), "혼자서는 못 함");
         room.enter("b", "나", false);
         room.enter("c", "관전", true);
-        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 2, 60, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false));
+        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 2, 60, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false));
         go(room, "a");
         check(room.deadline() - System.currentTimeMillis() > 50_000, "라운드 시간은 그림 맞히기 설정을 씀");
         rejects(() -> room.enter("x", "늦은이", false), "게임 중에는 빈자리가 있어도 플레이어로 못 들어옴");
@@ -689,7 +689,7 @@ public class RoomCheck {
         // 방: 혼자 시작하고, 수를 둬도 게임 시간은 그대로
         Room room = new Room(7, "합", GameType.SUM10);
         room.enter("a", "철수", false);
-        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 5, 60, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false));
+        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 5, 60, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false));
         go(room, "a");
         long deadline = room.deadline(), left = deadline - System.currentTimeMillis();
         check(room.playing() && left > 59_000 && left <= 60_000, "혼자 시작, 고른 시간(60초)만큼: " + left);
@@ -820,7 +820,7 @@ public class RoomCheck {
     /** 차례가 있는 게임은 시간을 넘겨도 지지 않고 대신 둔다. 둘 다 자리를 비워도 규칙에 어긋나지 않고 끝난다 */
     private static void checkAutoPlay() {
         for (int i = 0; i < 30; i++) {
-            for (Game g : java.util.List.of(new Omok(new Rules(true, true, true, 30, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false)),
+            for (Game g : java.util.List.of(new Omok(new Rules(true, true, true, 30, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false)),
                     new Othello(), new TicTacToe(false), new TicTacToe(true), new DotsAndBoxes(), new Baseball("012", 2), new UpDown(2), new Snowball(),
                     new Alkkagi(2, Alkkagi.TURN, 0, 2), new Alkkagi(4, Alkkagi.TURN, 0, 0))) {
                 g.timeOut();
@@ -1025,7 +1025,7 @@ public class RoomCheck {
         rejects(() -> room.start("a"), "혼자서는 못 함");
         room.enter("b", "영희", false);
         room.enter("c", "민수", false);
-        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 3, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, true, false));
+        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 3, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, true, false));
         go(room, "a");
         var first = room.view("a");
         check(room.playing() && room.resting() && !first.playing() && first.game() == GameType.RANDOM && first.medley().next() != null && first.medley().round() == 0 && room.deadline() > 0, "첫 게임을 알려주고 잠깐 기다림");
@@ -1085,7 +1085,7 @@ public class RoomCheck {
         for (int k = 0; k < 200; k++) {
             Room four = new Room(3, "방", GameType.RANDOM);
             for (String s : new String[] {"a", "b", "c", "d", "e", "f"}) four.enter(s, s, false);
-            four.changeRules("a", new Rules(false, false, false, 30, 3, false, 10, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, true, false));
+            four.changeRules("a", new Rules(false, false, false, 30, 3, false, 10, 90, 3, 50, 12, 0, 1, false, Quiz.ALL, true, false));
             go(four, "a");
             for (String s : new String[] {"b", "d", "e", "f"}) { four.leave(s); four.settle(); }
             GameType next = four.view("a").medley().next();
@@ -1095,13 +1095,13 @@ public class RoomCheck {
         }
     }
 
-    private static void checkLolQuiz() {
+    private static void checkQuiz() {
         long[] now = {1000};
-        LolQuiz.Question sonic = new LolQuiz.Question(LolQuiz.SKILL, "리 신 Q", "음파 / 공명의 일격");
-        LolQuiz.Question fate = new LolQuiz.Question(LolQuiz.TITLE, "카드의 달인", "트위스티드 페이트");
-        LolQuiz.Question blade = new LolQuiz.Question(LolQuiz.ITEM, "무한의 대검", "3500");
-        LolQuiz q = new LolQuiz(3, java.util.List.of(fate, blade, sonic), () -> now[0], new java.util.Random(1));
-        check(q.turn() == -1 && q.card(0).blanks() == null && q.card(0).answer() == null && q.deadline() == 1000 + LolQuiz.BLANKS_MS, "처음에는 글자 수도 안 보임");
+        Quiz.Question sonic = new Quiz.Question(Quiz.SKILL, "리 신 Q", "음파 / 공명의 일격");
+        Quiz.Question fate = new Quiz.Question(Quiz.TITLE, "카드의 달인", "트위스티드 페이트");
+        Quiz.Question blade = new Quiz.Question(Quiz.ITEM, "무한의 대검", "3500");
+        Quiz q = new Quiz(3, java.util.List.of(fate, blade, sonic), () -> now[0], new java.util.Random(1));
+        check(q.turn() == -1 && q.card(0).blanks() == null && q.card(0).answer() == null && q.deadline() == 1000 + Quiz.BLANKS_MS, "처음에는 글자 수도 안 보임");
         q.answer(0, "트페");
         check(q.card(0).misses() == 1 && q.card(0).solver() == -1 && q.scores().get(0) == 0, "줄임말은 오답");
         check(q.card(1).misses() == 0 && q.card(-1).misses() == 0, "틀린 횟수는 본인만");
@@ -1113,13 +1113,13 @@ public class RoomCheck {
             String b = q.card(-1).blanks();
             check(b.chars().filter(c -> c == '_').count() == 8 - opened, "한 글자씩 열림: " + b);
             for (int i = 0; i < b.length(); i++) check(b.charAt(i) == '_' || b.charAt(i) == fate.answer().charAt(i), "제자리 글자가 열림: " + b);
-            check(q.deadline() > before && q.deadline() <= 1000 + LolQuiz.QUESTION_MS, "힌트 시각은 뒤로만");
+            check(q.deadline() > before && q.deadline() <= 1000 + Quiz.QUESTION_MS, "힌트 시각은 뒤로만");
             before = q.deadline();
         }
-        check(before == 1000 + LolQuiz.QUESTION_MS && q.card(0).answer() == null, "다 열리면 문제 시간 끝까지");
+        check(before == 1000 + Quiz.QUESTION_MS && q.card(0).answer() == null, "다 열리면 문제 시간 끝까지");
         now[0] = q.deadline();
         q.timeOut();
-        check(fate.answer().equals(q.card(1).answer()) && q.card(1).solver() == -1 && q.deadline() == now[0] + LolQuiz.REVEAL_MS, "시간이 끝나면 정답 공개");
+        check(fate.answer().equals(q.card(1).answer()) && q.card(1).solver() == -1 && q.deadline() == now[0] + Quiz.REVEAL_MS, "시간이 끝나면 정답 공개");
         q.answer(1, "트위스티드 페이트");
         check(q.scores().get(1) == 0 && !q.isAnswer(1, "트위스티드 페이트"), "공개한 뒤에는 점수 없음");
         q.timeOut();
@@ -1136,30 +1136,36 @@ public class RoomCheck {
         q.timeOut();
         check(!q.playing() && q.winner() == 1 && q.scores().equals(java.util.List.of(0, 2, 0)), "마지막 문제 뒤 승자");
 
-        for (int kind : new int[] {LolQuiz.SKILL, LolQuiz.TITLE, LolQuiz.ITEM}) {
-            var picked = LolQuiz.pick(30, kind, new java.util.Random(7));
+        for (int kind : new int[] {Quiz.SKILL, Quiz.TITLE, Quiz.ITEM, Quiz.IDIOM, Quiz.SLANG, Quiz.TRIVIA}) {
+            var picked = Quiz.pick(30, kind, new java.util.Random(7));
             check(picked.size() == 30 && picked.stream().distinct().count() == 30 && picked.stream().allMatch(x -> x.kind() == kind), "고른 종류만, 겹치지 않게");
         }
-        for (LolQuiz.Question x : LolQuiz.QUESTIONS) {
-            LolQuiz one = new LolQuiz(1, java.util.List.of(x), () -> 0L, new java.util.Random(1));
+        int[] lol = new int[8];
+        for (int i = 0; i < 300; i++) for (Quiz.Question x : Quiz.pick(10, Quiz.ALL, new java.util.Random(i))) lol[x.kind() < 8 ? x.kind() : 0]++;
+        int lols = lol[Quiz.SKILL] + lol[Quiz.TITLE] + lol[Quiz.ITEM];
+        check(lols > 600 && lols < 900 && lol[Quiz.SKILL] < 350 && lol[Quiz.ITEM] > 150, "넷을 다 켜면 롤은 통틀어 4분의 1, 그 안에서는 고르게: " + lols);
+        for (Quiz.Question x : Quiz.QUESTIONS) {
+            Quiz one = new Quiz(1, java.util.List.of(x), () -> 0L, new java.util.Random(1));
             for (int i = 0; i < 60 && one.card(0).answer() == null; i++) one.timeOut();
             check(x.answer().equals(one.card(0).answer()) && one.card(0).blanks().contains("_"), "모든 문제가 끝까지 진행되고 다 열리지는 않음: " + x);
-            LolQuiz two = new LolQuiz(1, java.util.List.of(x), () -> 0L, new java.util.Random(1));
+            Quiz two = new Quiz(1, java.util.List.of(x), () -> 0L, new java.util.Random(1));
             two.answer(0, x.answer());
-            check(two.scores().get(0) == 1 && (x.kind() != LolQuiz.ITEM || x.answer().matches("[0-9]+")), "보여준 정답을 그대로 치면 맞음: " + x);
+            for (String also : x.also()) check(new Quiz(1, java.util.List.of(x), () -> 0L, new java.util.Random(1)).isAnswer(0, also), "다르게 불러도 맞음: " + x);
+            check(x.kind() != Quiz.IDIOM || x.answer().length() == 4, "사자성어는 네 글자: " + x);
+            check(two.scores().get(0) == 1 && (x.kind() != Quiz.ITEM || x.answer().matches("[0-9]+")), "보여준 정답을 그대로 치면 맞음: " + x);
         }
 
-        Room room = new Room(1, "방", GameType.LOL);
+        Room room = new Room(1, "방", GameType.QUIZ);
         room.enter("a", "철수", false);
         rejects(() -> room.changeRules("a", new Rules(false, false, false, 30, 3, false, 1, 90, 3, 50, 12, 0, 1, false, 0, false, false)), "문제 종류가 없음");
-        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 1, 90, 3, 50, 12, 0, 1, false, LolQuiz.ITEM, false, false));
+        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 1, 90, 3, 50, 12, 0, 1, false, Quiz.ITEM, false, false));
         room.enter("w", "관전자", true);
         room.start("a");
-        check(room.view("a").quiz().kind() == LolQuiz.ITEM && room.deadline() > 0, "규칙대로 아이템 문제, 마감은 게임이 정함");
+        check(room.view("a").quiz().kind() == Quiz.ITEM && room.deadline() > 0, "규칙대로 아이템 문제, 마감은 게임이 정함");
         rejects(() -> room.answerQuiz("w", "1"), "관전자는 못 맞힘");
         room.answerQuiz("a", "1");
         check(room.view("a").quiz().misses() == 1 && room.view("w").quiz().misses() == 0, "틀린 횟수는 본인만");
-        String price = LolQuiz.QUESTIONS.stream().filter(x -> x.text().equals(room.view("a").quiz().question())).findFirst().orElseThrow().answer();
+        String price = Quiz.QUESTIONS.stream().filter(x -> x.text().equals(room.view("a").quiz().question())).findFirst().orElseThrow().answer();
         check(room.correctAnswer("w", price) == null && price.equals(room.correctAnswer("a", price)) && !room.leaksAnswer("w", price), "채팅으로도 맞히고, 채팅을 막지 않음");
         room.guessed("a");
         check(room.view("a").scores().equals(java.util.List.of(1)) && price.equals(room.view("w").quiz().answer()), "채팅으로 맞혀도 1점");
@@ -1640,7 +1646,7 @@ public class RoomCheck {
         room.enter("a", "가", false);
         room.enter("b", "나", false);
         room.enter("c", "관전", true);
-        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 1, 20, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false)); // 목표 1점
+        room.changeRules("a", new Rules(false, false, false, 30, 3, false, 1, 20, 3, 50, 12, 0, 1, false, Quiz.ALL, false, false)); // 목표 1점
         go(room, "a");
         check(room.deadline() - System.currentTimeMillis() > 15_000 && room.view("c").turn() == -1, "라운드 시간 설정을 씀");
         String sentence = room.currentWord();
@@ -1731,7 +1737,7 @@ public class RoomCheck {
         }
         Room badRange = new Room(9, "방", GameType.BINGO);
         badRange.enter("a", "가", false);
-        rejects(() -> badRange.changeRules("a", new Rules(false, false, false, 30, 3, false, 5, 90, 3, 40, 12, 0, 1, false, LolQuiz.ALL, false, false)), "없는 숫자 범위");
+        rejects(() -> badRange.changeRules("a", new Rules(false, false, false, 30, 3, false, 5, 90, 3, 40, 12, 0, 1, false, Quiz.ALL, false, false)), "없는 숫자 범위");
 
         Room room = new Room(1, "방", GameType.BINGO);
         room.enter("a", "가", false);

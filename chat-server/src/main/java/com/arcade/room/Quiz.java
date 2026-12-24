@@ -14,19 +14,28 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
- * 롤 퀴즈. 문제마다 모두가 게임판 입력칸(채팅도 된다)에 답을 치고, 먼저 맞힌 한 명이 1점을 받는다.
+ * 퀴즈. 문제마다 모두가 게임판 입력칸(채팅도 된다)에 답을 치고, 먼저 맞힌 한 명이 1점을 받는다.
  * BLANKS_MS까지 못 맞히면 글자 수를 밑줄로 보여주고, 그 뒤로 QUESTION_MS까지 고르게 나눠 아무 글자나 하나씩 연다(셋 중 둘까지).
  * 누가 맞혔거나 시간이 끝나면 정답을 REVEAL_MS 동안 보여주고 다음 문제로 간다. 힌트가 열리는 때를 모두 마감(deadline)으로 삼는다.
- * 답은 정식 이름만 받고(줄임말은 오답) 띄어쓰기와 문장부호만 봐준다.
+ * 답은 띄어쓰기와 문장부호만 봐주고, 다르게 불러도 되는 답은 문제마다 also에 적어 둔다.
  * rounds문제 뒤 점수로 승자(공동 1등이면 무승부). 차례가 없다(turn -1). 혼자서도 한다
  */
-class LolQuiz extends ScoreGame {
+class Quiz extends ScoreGame {
 
     /** 문제 종류. 규칙(Rules.quizKinds)에서는 더해서 쓴다 */
-    static final int SKILL = 1, TITLE = 2, ITEM = 4, ALL = SKILL | TITLE | ITEM;
+    static final int SKILL = 1, TITLE = 2, ITEM = 4, IDIOM = 8, SLANG = 16, TRIVIA = 32, ALL = 63;
+    /** 화면에서는 한 종류로 고르는 롤 문제 */
+    static final int LOL = SKILL | TITLE | ITEM;
+    /** 처음에 켜 두는 종류. 롤(스킬, 칭호, 아이템)은 아는 사람끼리만 재밌어서 골라야 나온다 */
+    static final int COMMON = IDIOM | SLANG | TRIVIA;
     static final int QUESTION_MS = 30_000, BLANKS_MS = 8_000, REVEAL_MS = 4_000;
 
-    record Question(int kind, String text, String answer) {}
+    /** also는 정답 말고도 받아주는 답. 화면에는 answer만 보인다 */
+    record Question(int kind, String text, String answer, List<String> also) {
+        Question(int kind, String text, String answer) {
+            this(kind, text, answer, List.of());
+        }
+    }
 
     /**
      * 자리마다 보내는 이번 문제. blanks는 글자 수 힌트(안 열린 글자는 _, 아직이면 null), answer는 정답을 공개하는 동안만.
@@ -35,8 +44,8 @@ class LolQuiz extends ScoreGame {
     record Card(int round, int kind, String question, String blanks, String answer, long leftMs,
                 int solver, int misses) {}
 
-    /** 문제 목록. scripts/lol-quiz.py가 만든다 */
-    static final List<Question> QUESTIONS = load();
+    /** 문제 목록. 상식·사자성어·신조어는 직접 쓴 quiz.tsv, 롤은 scripts/lol-quiz.py가 만든 lol-quiz.tsv */
+    static final List<Question> QUESTIONS = Stream.of("/quiz.tsv", "/lol-quiz.tsv").flatMap(Quiz::load).toList();
 
     private final List<Question> questions; // 이번 판에 낼 문제들
     private final LongSupplier clock;
@@ -49,11 +58,11 @@ class LolQuiz extends ScoreGame {
     private int hints; // 이번 문제에서 열 글자 수
     private char[] blanks;
 
-    LolQuiz(int players, int rounds, int kinds) {
+    Quiz(int players, int rounds, int kinds) {
         this(players, pick(rounds, kinds, new Random()), System::currentTimeMillis, new Random());
     }
 
-    LolQuiz(int players, List<Question> questions, LongSupplier clock, Random random) {
+    Quiz(int players, List<Question> questions, LongSupplier clock, Random random) {
         super(players);
         this.questions = questions;
         this.clock = clock;
@@ -63,17 +72,24 @@ class LolQuiz extends ScoreGame {
         ask();
     }
 
-    /** 종류를 먼저 고르고 그 안에서 뽑는다. 스킬 문제가 훨씬 많아서 한데 섞으면 스킬만 나온다 */
+    /** 종류를 먼저 고르고(롤은 통틀어 하나로 치고, 뽑히면 그 안에서 다시 고른다) 그 안에서 뽑는다. 스킬 문제가 훨씬 많아서 한데 섞으면 스킬만 나온다 */
     static List<Question> pick(int rounds, int kinds, Random random) {
-        List<List<Question>> pools = new ArrayList<>();
-        for (int kind : new int[] {SKILL, TITLE, ITEM}) {
-            if ((kinds & kind) == 0) continue;
-            List<Question> pool = new ArrayList<>(QUESTIONS.stream().filter(q -> q.kind() == kind).toList());
-            Collections.shuffle(pool, random);
-            pools.add(pool);
+        List<List<List<Question>>> groups = new ArrayList<>();
+        for (int[] group : new int[][] {{SKILL, TITLE, ITEM}, {IDIOM}, {SLANG}, {TRIVIA}}) {
+            List<List<Question>> pools = new ArrayList<>();
+            for (int kind : group) {
+                if ((kinds & kind) == 0) continue;
+                List<Question> pool = new ArrayList<>(QUESTIONS.stream().filter(q -> q.kind() == kind).toList());
+                Collections.shuffle(pool, random);
+                pools.add(pool);
+            }
+            if (!pools.isEmpty()) groups.add(pools);
         }
         // 라운드는 최대 30이고 종류마다 문제가 그보다 훨씬 많아서 모자라지 않는다
-        return IntStream.range(0, rounds).mapToObj(i -> pools.get(random.nextInt(pools.size())).removeLast()).toList();
+        return IntStream.range(0, rounds).mapToObj(i -> {
+            List<List<Question>> pools = groups.get(random.nextInt(groups.size()));
+            return pools.get(random.nextInt(pools.size())).removeLast();
+        }).toList();
     }
 
     private Question question() {
@@ -151,7 +167,7 @@ class LolQuiz extends ScoreGame {
     /** 받아주는 답. 변신하는 챔피언의 "음파 / 공명의 일격"은 둘 중 하나만 쳐도 된다 */
     private List<String> answers() {
         String answer = question().answer();
-        return Stream.concat(Stream.of(answer), Arrays.stream(answer.split("[/|]"))).map(LolQuiz::plain).toList();
+        return Stream.of(Stream.of(answer), Arrays.stream(answer.split("[/|]")), question().also().stream()).flatMap(a -> a).map(Quiz::plain).toList();
     }
 
     /** 띄어쓰기, 문장부호, 대소문자를 무시하고 비교한다 */
@@ -182,13 +198,14 @@ class LolQuiz extends ScoreGame {
         return Arrays.stream(scores).boxed().toList();
     }
 
-    private static List<Question> load() {
-        try (InputStream in = LolQuiz.class.getResourceAsStream("/lol-quiz.tsv")) {
-            if (in == null) throw new IllegalStateException("lol-quiz.tsv가 없습니다. scripts/lol-quiz.py로 만드세요.");
+    /** 한 줄은 탭으로 나눈 종류, 문제, 정답, (있으면) 받아줄 다른 답들을 |로 이은 것 */
+    private static Stream<Question> load(String file) {
+        try (InputStream in = Quiz.class.getResourceAsStream(file)) {
+            if (in == null) throw new IllegalStateException(file + "가 없습니다.");
             return new String(in.readAllBytes(), StandardCharsets.UTF_8).lines().map(line -> {
                 String[] f = line.split("\t");
-                return new Question(Integer.parseInt(f[0]), f[1], f[2]);
-            }).toList();
+                return new Question(Integer.parseInt(f[0]), f[1], f[2], f.length > 3 ? List.of(f[3].split("\\|")) : List.of());
+            });
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

@@ -6,7 +6,7 @@ package com.arcade.room;
  * rounds는 라운드 수(타자·암산·반응속도는 목표 점수), drawSeconds는 한 라운드 시간(합 10·화살표처럼 시간 하나로 겨루는 게임은 게임 전체 시간),
  * bingoLines와 bingoRange는 빙고 목표 줄 수와 숫자 범위(1~bingoRange), crowd는 도토리 찾기의 다람쥐 수,
  * alkkagiMode는 알까기 모드(Alkkagi.TURN 번갈아, REALTIME 실시간, TOGETHER 동시), alkkagiBlocks는 장애물 설정(Alkkagi.BLOCK_PAIRS의 번호),
- * sideways는 화살표에서 좌우만 나오는지, quizKinds는 롤 퀴즈에서 낼 문제 종류(LolQuiz.SKILL, TITLE, ITEM을 더한 값),
+ * sideways는 화살표에서 좌우만 나오는지, quizKinds는 퀴즈에서 낼 문제 종류(Quiz.SKILL, TITLE, ITEM, IDIOM, SLANG, TRIVIA를 더한 값),
  * longGames는 랜덤 게임에서 오래 걸리는 게임도 나오는지(Medley.SHORT). 랜덤 게임은 rounds를 판 수로 쓴다.
  * hideMix는 색 맞추기에서 섞는 동안 내 색을 가리고 채점할 때 보여주는지(화면에서만 가린다).
  * 오목 금수(noThreeThree, noFourFour, noOverline)는 흑백 모두에게 적용하고, 5목을 완성하는 수는 언제나 둘 수 있다
@@ -15,7 +15,7 @@ record Rules(boolean noThreeThree, boolean noFourFour, boolean noOverline, int t
              boolean vanishing, int rounds, int drawSeconds, int bingoLines, int bingoRange, int crowd,
              int alkkagiMode, int alkkagiBlocks, boolean sideways, int quizKinds, boolean longGames, boolean hideMix) {
 
-    static final Rules DEFAULT = new Rules(false, false, false, 30, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false);
+    static final Rules DEFAULT = new Rules(false, false, false, 30, 3, false, 5, 90, 3, 50, 12, 0, 1, false, Quiz.COMMON, false, false);
 
     /** 클라이언트가 보낸 값이 범위를 벗어나면 거절한다 */
     void validate() {
@@ -28,7 +28,7 @@ record Rules(boolean noThreeThree, boolean noFourFour, boolean noOverline, int t
         }
         require(alkkagiMode, Alkkagi.TURN, Alkkagi.TOGETHER, "없는 알까기 모드입니다.");
         require(alkkagiBlocks, 0, Alkkagi.BLOCK_PAIRS.length - 1, "없는 장애물 설정입니다.");
-        require(quizKinds, 1, LolQuiz.ALL, "문제 종류를 하나 이상 고르세요.");
+        require(quizKinds, 1, Quiz.ALL, "문제 종류를 하나 이상 고르세요.");
         require(crowd, Shell.MIN_COUNT, Shell.MAX_COUNT, "다람쥐는 " + Shell.MIN_COUNT + "~" + Shell.MAX_COUNT + "마리로 정하세요.");
         require(digits, Baseball.MIN_DIGITS, Baseball.MAX_DIGITS, "자릿수는 " + Baseball.MIN_DIGITS + "~" + Baseball.MAX_DIGITS + "로 정하세요.");
     }

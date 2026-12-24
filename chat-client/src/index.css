@@ -636,7 +636,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 [data-game='BINGO'] { --game: #a16207; }
 [data-game='TYPING'] { --game: #15803d; }
 [data-game='MATH'] { --game: #0e7490; }
-[data-game='LOL'] { --game: #8a6414; }
+[data-game='QUIZ'] { --game: #8a6414; }
 [data-game='RANDOM'] { --game: #6d28d9; }
 [data-game='ONECARD'] { --game: #e11d48; }
 [data-game='SUM10'] { --game: #c2410c; }

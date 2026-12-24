@@ -8,7 +8,7 @@ import ColorMixBoard from './ColorMix';
 import GamePicker, { GameIcon } from './GamePicker';
 import Guesses from './Guess';
 import { Gear } from './MenuBar';
-import LolQuiz from './LolQuiz';
+import Quiz from './Quiz';
 import CardTable from './OneCard';
 import PairsBoard from './Pairs';
 import PlanetsBoard from './Planets';
@@ -97,7 +97,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   const drawing = game === 'DRAW';
   const bingo = game === 'BINGO';
   const typing = game === 'TYPING' || game === 'MATH'; // 둘 다 문제를 보고 입력칸에 먼저 치는 게임
-  const pointGame = drawing || typing || game === 'REACTION' || game === 'SHELL' || game === 'LOL' || game === 'COLORMIX' || game === 'PAIRS' || ONE_CLOCK.includes(game); // 점수로 겨루고 순위표를 위에 보여주는 게임
+  const pointGame = drawing || typing || game === 'REACTION' || game === 'SHELL' || game === 'QUIZ' || game === 'COLORMIX' || game === 'PAIRS' || ONE_CLOCK.includes(game); // 점수로 겨루고 순위표를 위에 보여주는 게임
   const yacht = game === 'YACHT'; // 차례가 있지만 점수로 겨룬다. 점수는 자기 점수표에 보인다
   const bingoSetup = bingo && playing && turn < 0;
   const onecard = game === 'ONECARD';
@@ -434,8 +434,8 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
         <BingoBoard room={room} canMove={canTurn} setup={bingoSetup} onMove={onMove}>{card}</BingoBoard>
       ) : typing ? (
         <Sentence room={room} canType={canPlay} onType={(text) => send('type', { text })}>{card}</Sentence>
-      ) : game === 'LOL' ? room.quiz && (
-        <LolQuiz room={room} quiz={room.quiz} canPlay={canPlay} onType={(text) => send('type', { text })}>{card}</LolQuiz>
+      ) : game === 'QUIZ' ? room.quiz && (
+        <Quiz room={room} quiz={room.quiz} canPlay={canPlay} onType={(text) => send('type', { text })}>{card}</Quiz>
       ) : game === 'COLORMIX' ? room.mix && (
         <ColorMixBoard room={room} mix={room.mix} canMove={canPlay} onMove={onMove}>{card}</ColorMixBoard>
       ) : game === 'PAIRS' ? (

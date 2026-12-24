@@ -20,7 +20,7 @@ class Medley {
 
     /** 한 판이 대개 1~2분 안에 끝나는 게임. 규칙의 longGames를 켜면 나머지도 나온다 */
     static final Set<GameType> SHORT = EnumSet.of(GameType.TYPING, GameType.MATH, GameType.REACTION, GameType.ARROWS, GameType.SUM10,
-            GameType.SHELL, GameType.TOWER, GameType.PLANETS, GameType.TERRITORY, GameType.LOL, GameType.COLORMIX, GameType.UPDOWN,
+            GameType.SHELL, GameType.TOWER, GameType.PLANETS, GameType.TERRITORY, GameType.QUIZ, GameType.COLORMIX, GameType.UPDOWN,
             GameType.TICTACTOE, GameType.SNOWBALL, GameType.ALKKAGI);
 
     /**
@@ -60,7 +60,7 @@ class Medley {
             case TYPING, MATH, ARROWS -> 30;
             default -> 60;
         };
-        return new Rules(false, false, false, 20, 3, true, 3, seconds, 2, 25, 12, Alkkagi.TOGETHER, 1, false, LolQuiz.ALL, false, false);
+        return new Rules(false, false, false, 20, 3, true, 3, seconds, 2, 25, 12, Alkkagi.TOGETHER, 1, false, Quiz.COMMON, false, false);
     }
 
     /** 자리마다 이번 판의 점수: 나보다 못한 사람 수. 비기면 서로 세지 않고, 기권하거나 나간 사람은 꼴찌다 */

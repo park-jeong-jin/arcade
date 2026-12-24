@@ -212,7 +212,7 @@ public class RoomController {
 
     /**
      * 게임방 채팅. 같은 방의 플레이어와 관전자에게만 보낸다.
-     * 그림 맞히기나 롤 퀴즈 중에는 정답이면 채팅 대신 맞혔다고 알리고, 그리는 사람이나 관전자가 제시어를 쓰면 막는다
+     * 그림 맞히기나 퀴즈 중에는 정답이면 채팅 대신 맞혔다고 알리고, 그리는 사람이나 관전자가 제시어를 쓰면 막는다
      */
     @MessageMapping("/room.chat")
     public synchronized void chat(@Payload ChatMessage message, SimpMessageHeaderAccessor accessor) {
@@ -231,13 +231,13 @@ public class RoomController {
         sendChat(room, MessageType.CHAT, name, content);
     }
 
-    /** 롤 퀴즈·타자·암산 대결: 게임판 입력칸에서 친 답. 롤 퀴즈는 판정을 방 상태로 보내고, 나머지는 똑같으면 걸린 시간을 알리고, 오타가 있으면 친 사람에게만 거절로 알린다 */
+    /** 퀴즈·타자·암산 대결: 게임판 입력칸에서 친 답. 퀴즈는 판정을 방 상태로 보내고, 나머지는 똑같으면 걸린 시간을 알리고, 오타가 있으면 친 사람에게만 거절로 알린다 */
     @MessageMapping("/room.type")
     public synchronized void type(@Payload TypeRequest request, SimpMessageHeaderAccessor accessor) {
         Room room = currentRoom(accessor);
         String session = accessor.getSessionId();
         String text = ChatMessage.content(request.text());
-        if (room.game() == GameType.LOL) {
+        if (room.game() == GameType.QUIZ) {
             update(room, () -> room.answerQuiz(session, text), null);
             return;
         }
@@ -429,7 +429,7 @@ public class RoomController {
         if (ended) {
             String draw = switch (room.game()) {
                 case BASEBALL, UPDOWN -> "아무도 맞히지 못하고 끝났습니다.";
-                case DRAW, TYPING, MATH, BINGO, SUM10, REACTION, ARROWS, TERRITORY, SHELL, TOWER, PLANETS, YACHT, LOL, COLORMIX, PAIRS, RANDOM -> "공동 1등으로 끝났습니다."; // 점수로 겨루는 게임은 화면에도 공동 1등으로 뜬다
+                case DRAW, TYPING, MATH, BINGO, SUM10, REACTION, ARROWS, TERRITORY, SHELL, TOWER, PLANETS, YACHT, QUIZ, COLORMIX, PAIRS, RANDOM -> "공동 1등으로 끝났습니다."; // 점수로 겨루는 게임은 화면에도 공동 1등으로 뜬다
                 default -> "무승부로 끝났습니다.";
             };
             sendNotice(room, room.winner() == null ? draw : room.winner() + "님이 이겼습니다!" + (room.streak() == null ? "" : " " + room.streak().count() + "연승!"));
@@ -493,7 +493,7 @@ public class RoomController {
                 case MATH -> "시간이 끝났습니다. 답은 " + room.currentWord() + "였습니다.";
                 case SUM10, ARROWS, TERRITORY, TOWER, PLANETS -> "시간이 끝났습니다.";
                 case REACTION -> "아무도 누르지 못했습니다.";
-                case SHELL, LOL, COLORMIX -> null; // 라운드나 힌트마다라 알리지 않는다. 정답은 화면에 나온다
+                case SHELL, QUIZ, COLORMIX -> null; // 라운드나 힌트마다라 알리지 않는다. 정답은 화면에 나온다
                 case ALKKAGI -> room.turnName() == null ? "시간이 끝나 정한 수만 날아갑니다." : room.turnName() + "님이 제한시간을 넘겨 돌을 대신 튕겼습니다.";
                 case PAIRS -> room.turnName() == null ? null : room.turnName() + "님이 제한시간을 넘겨 카드를 대신 뒤집었습니다."; // 틀린 카드를 덮을 때는 조용히
                 case YACHT -> room.turnName() + "님이 제한시간을 넘겨 " + (room.unrolled() ? "주사위를 대신 굴렸습니다." : "점수를 대신 적었습니다.");

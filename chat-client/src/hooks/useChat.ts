@@ -53,7 +53,7 @@ export const GAMES = {
   SNAKES: { label: "뱀 사다리", players: "2~6명", desc: "주사위를 꾹 눌러 흔들고 놓아서 던져요. 사다리는 타고 오르고 뱀은 미끄러져요. 64칸에 딱 맞게 먼저 닿으면 승리" },
   YACHT: { label: "야추", players: "1~4명", desc: "주사위 5개를 최대 3번 굴려 점수표 12칸을 채워요. 남길 주사위는 빼두고 나머지만 다시 던지기. 총점이 높으면 승리" },
   SNOWBALL: { label: "눈싸움", players: "2명", desc: "언덕 너머로 번갈아 눈덩이를 던져 상대 체력을 다 깎으면 승리. 머리 40, 몸통 25, 밑동 15. 바람이 차례마다 바뀌어요" },
-  LOL: { label: "롤 퀴즈", players: "1~6명", desc: "스킬 이름, 챔피언 칭호, 아이템 가격을 먼저 맞히기. 못 맞히면 글자 수가 나오고 한 글자씩 열려요. 줄임말은 오답" },
+  QUIZ: { label: "퀴즈", players: "1~6명", desc: "상식, 사자성어, 신조어, 롤 문제를 먼저 맞히기. 낼 종류를 고를 수 있어요. 못 맞히면 글자 수가 나오고 한 글자씩 열려요" },
   COLORMIX: { label: "색 맞추기", players: "1~6명", desc: "검정·흰색·빨강·초록·파랑 물감을 섞어 목표색과 비슷하게 만들기. 비슷할수록 높은 점수" },
   PAIRS: { label: "짝 맞추기", players: "2~4명", desc: "카드를 두 장씩 뒤집어 같은 그림 찾기. 맞히면 한 번 더, 많이 모으면 승리" },
   RANDOM: { label: "랜덤 게임", players: "2~6명", desc: "지금 인원으로 할 수 있는 게임이 무작위로 이어져요. 판마다 내가 이긴 사람 수만큼 점수, 마지막 판은 2배" },
@@ -116,7 +116,7 @@ export interface Rules {
   alkkagiBlocks: number;
   /** 화살표: 좌우만 나온다 */
   sideways: boolean;
-  /** 롤 퀴즈 문제 종류를 더한 값: 1 스킬 이름, 2 칭호, 4 아이템 가격 (서버 LolQuiz.SKILL, TITLE, ITEM) */
+  /** 퀴즈 문제 종류를 더한 값: 1 롤 스킬, 2 롤 칭호, 4 롤 아이템 가격, 8 사자성어, 16 신조어, 32 상식 (서버 Quiz의 상수) */
   quizKinds: number;
   /** 랜덤 게임: 오래 걸리는 게임도 나온다. 랜덤 게임은 rounds가 판 수 */
   longGames: boolean;
@@ -205,10 +205,10 @@ export interface MedleyCard {
 }
 
 /**
- * 롤 퀴즈의 이번 문제(서버 LolQuiz.Card). blanks는 글자 수 힌트(안 열린 글자는 _, 아직이면 null), answer는 정답을 공개하는 동안만.
+ * 퀴즈의 이번 문제(서버 Quiz.Card). blanks는 글자 수 힌트(안 열린 글자는 _, 아직이면 null), answer는 정답을 공개하는 동안만.
  * solver는 맞힌 자리(-1 없음), misses는 내가 이번 문제에서 틀린 횟수
  */
-export interface LolCard {
+export interface QuizCard {
   round: number;
   kind: number;
   question: string;
@@ -308,8 +308,8 @@ export interface RoomState {
   jars: { items: number[]; score: number; over: boolean }[];
   /** 눈싸움 판. 눈싸움이 아니면 null */
   snowball: SnowballTable | null;
-  /** 롤 퀴즈의 이번 문제. 롤 퀴즈가 아니면 null */
-  quiz: LolCard | null;
+  /** 퀴즈의 이번 문제. 퀴즈가 아니면 null */
+  quiz: QuizCard | null;
   /** 색 맞추기의 이번 라운드. 색 맞추기가 아니면 null */
   mix: MixCard | null;
   /** 랜덤 게임을 하는 중이거나 막 끝났으면. 그동안 game과 rules는 지금 하는(막 끝난) 게임의 것이고, 쉬는 동안 playing은 false */

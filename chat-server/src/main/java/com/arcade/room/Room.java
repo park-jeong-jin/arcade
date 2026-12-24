@@ -75,7 +75,7 @@ class Room {
      * 빙고는 board가 내 판(자리마다 다르고 관전자는 빈 배열), scores가 완성한 줄 수, ready가 준비 단계의 준비 여부.
      * table은 원카드 판(자리마다 자기 손패만 보인다). reaction은 반응속도의 이번 라운드 표적,
      * lines는 땅따먹기에서 자리마다 긋는 중인 선(꼭짓점들). cups는 도토리 찾기의 이번 라운드(섞는 순서와 지난 라운드 정답). alkkagi는 알까기 판(돌과 방금 튕긴 수의 움직임). towers는 탑 쌓기에서 자리마다 쌓은 층. jars는 공 합치기에서 자리마다 통. snowball은 눈싸움 판(체력, 바람, 방금 던진 궤적). 반응속도는 movers·results가 라운드마다 맞힌 자리와 반응 시간(ms)이고 scores가 점수.
-     * quiz는 롤 퀴즈의 이번 문제(틀린 횟수는 본인 것만).
+     * quiz는 퀴즈의 이번 문제(틀린 횟수는 본인 것만).
      * mix는 색 맞추기의 이번 라운드(남의 배합은 공개할 때만).
      * medley는 랜덤 게임의 점수와 다음 게임. 랜덤 게임이면 game과 rules는 지금 하는(막 끝난) 게임의 것이고, playing은 판 사이에 쉬는 동안 false다.
      * reserved는 다음 판을 예약한 관전자. 게임이 끝나면 자리에 앉지만 지난 판의 참가자는 아니라서, 다음 판이 시작될 때까지 남겨 구분한다. booked는 내가 그중 하나인지.
@@ -90,7 +90,7 @@ class Room {
                 List<Integer> winLine, List<String> offline, Long turnMs, String session,
                 int[] board, int turn, List<Integer> legal, List<Integer> movers, List<String> results, String answer,
                 String prompt, List<Integer> scores, List<Drawing.Stroke> strokes, List<Boolean> ready,
-                OneCard.Table table, Reaction.Target reaction, Shell.Cups cups, List<List<Integer>> lines, Alkkagi.Table alkkagi, List<Tower.Stack> towers, List<Planets.Jar> jars, Snowball.Table snowball, LolQuiz.Card quiz, ColorMix.Card mix, Medley.Card medley, List<Boolean> standby,
+                OneCard.Table table, Reaction.Target reaction, Shell.Cups cups, List<List<Integer>> lines, Alkkagi.Table alkkagi, List<Tower.Stack> towers, List<Planets.Jar> jars, Snowball.Table snowball, Quiz.Card quiz, ColorMix.Card mix, Medley.Card medley, List<Boolean> standby,
                 List<String> reserved, boolean booked, boolean resigned, Streak streak) {}
 
     final long id;
@@ -537,9 +537,9 @@ class Room {
         this.rules = rules;
     }
 
-    /** 그림 맞히기나 롤 퀴즈에서 이 채팅이 정답이면 그 답, 아니면 null */
+    /** 그림 맞히기나 퀴즈에서 이 채팅이 정답이면 그 답, 아니면 null */
     String correctAnswer(String session, String text) {
-        if (match instanceof LolQuiz q) return q.isAnswer(seatOf(session), text) ? q.answerText() : null;
+        if (match instanceof Quiz q) return q.isAnswer(seatOf(session), text) ? q.answerText() : null;
         return match instanceof Drawing d && d.isAnswer(seatOf(session), text) ? d.word() : null;
     }
 
@@ -551,10 +551,10 @@ class Room {
         return match instanceof Drawing d && d.mentions(text) && !d.isAnswer(seatOf(session), text);
     }
 
-    /** 롤 퀴즈의 답을 친다. 틀렸으면 그 사람의 화면(LolQuiz.Card)에만 안내가 나온다 */
+    /** 퀴즈의 답을 친다. 틀렸으면 그 사람의 화면(Quiz.Card)에만 안내가 나온다 */
     void answerQuiz(String session, String text) {
-        if (!(match instanceof LolQuiz q)) {
-            throw new IllegalArgumentException("롤 퀴즈가 아닙니다.");
+        if (!(match instanceof Quiz q)) {
+            throw new IllegalArgumentException("퀴즈가 아닙니다.");
         }
         q.answer(playerSeat(session), text);
         played();
@@ -574,12 +574,12 @@ class Room {
         return match instanceof Typing t ? t.elapsed() : 0;
     }
 
-    /** 그림 맞히기·롤 퀴즈에서 채팅으로 맞혔거나, 타자 대결에서 먼저 쳤다 */
+    /** 그림 맞히기·퀴즈에서 채팅으로 맞혔거나, 타자 대결에서 먼저 쳤다 */
     void guessed(String session) {
         int seat = seatOf(session);
         if (match instanceof Typing t) {
             t.typed(seat);
-        } else if (match instanceof LolQuiz q) {
+        } else if (match instanceof Quiz q) {
             q.solved(seat);
         } else {
             ((Drawing) match).guessed(seat);
@@ -690,7 +690,7 @@ class Room {
                 match instanceof Tower tw ? tw.stacks() : List.of(),
                 match instanceof Planets pl ? pl.jars() : List.of(),
                 match instanceof Snowball sb ? sb.table() : null,
-                match instanceof LolQuiz q ? q.card(seat) : null,
+                match instanceof Quiz q ? q.card(seat) : null,
                 match instanceof ColorMix m ? m.card(seat) : null,
                 medley == null ? null : medley.card(seats, rules),
                 Stream.of(seats).map(s -> s != null && standby.contains(s)).toList(),
@@ -711,7 +711,7 @@ class Room {
         GameType game = shown();
         Rules rules = shownRules();
         if (match.deadline() != 0) {
-            // 반응속도·도토리 찾기·롤 퀴즈·색 맞추기는 라운드마다, 짝 맞추기는 틀린 카드를, 야추는 대신 굴린 눈을 보여줄 때 게임이 마감을 정한다
+            // 반응속도·도토리 찾기·퀴즈·색 맞추기는 라운드마다, 짝 맞추기는 틀린 카드를, 야추는 대신 굴린 눈을 보여줄 때 게임이 마감을 정한다
             deadline = match.playing() ? match.deadline() : 0;
             return;
         }

@@ -1,5 +1,5 @@
 import { GAMES, type GameType, type Rules } from '../hooks/useChat';
-import { QUIZ_KINDS } from './LolQuiz';
+import { QUIZ_KINDS } from './Quiz';
 
 const RULES: ['noThreeThree' | 'noFourFour' | 'noOverline', string][] = [
   ['noThreeThree', '3-3 금지'],
@@ -48,7 +48,7 @@ export function ruleSummary(game: GameType, r: Rules) {
   if (game === 'SHELL') parts.push(`${r.rounds}판`, `${r.crowd}마리`);
   if (game === 'COLORMIX') parts.push(`${r.rounds}판`, ...(r.hideMix ? ['내 색 가리기'] : []));
   if (game === 'RANDOM') parts.push(`${r.rounds}판`, r.longGames ? '모든 게임' : '짧은 게임');
-  if (game === 'LOL') parts.push(`${r.rounds}문제`, QUIZ_KINDS.filter(([k]) => r.quizKinds & k).map(([, label]) => label).join(', '));
+  if (game === 'QUIZ') parts.push(`${r.rounds}문제`, QUIZ_KINDS.filter(([k]) => r.quizKinds & k).map(([, label]) => label).join(', '));
   if (game === 'ARROWS') parts.push(r.sideways ? '좌우만' : '상하좌우');
   if (ONE_CLOCK.includes(game)) parts.push(`${r.drawSeconds}초`);
   if (game === 'BINGO') parts.push(`${r.bingoLines}줄`, `1~${r.bingoRange}`);
@@ -67,7 +67,7 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
   game: GameType; rules: Rules; onRules: (rules: Rules) => void; disabled: boolean; hidden: boolean;
 }) {
   const set = (patch: Partial<Rules>) => onRules({ ...rules, ...patch });
-  const drawing = game === 'DRAW', typing = game === 'TYPING' || game === 'MATH', shell = game === 'SHELL', lol = game === 'LOL', random = game === 'RANDOM', mix = game === 'COLORMIX';
+  const drawing = game === 'DRAW', typing = game === 'TYPING' || game === 'MATH', shell = game === 'SHELL', lol = game === 'QUIZ', random = game === 'RANDOM', mix = game === 'COLORMIX';
   const tower = game === 'TOWER', planets = game === 'PLANETS';
   const toPoints = typing || game === 'REACTION'; // rounds를 목표 점수로 쓴다
   const wholeGame = ONE_CLOCK.includes(game);
@@ -111,7 +111,10 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
             {/* 마지막 하나는 끌 수 없다 */}
             {QUIZ_KINDS.map(([kind, label]) => (
               <button key={kind} type="button" aria-pressed={(rules.quizKinds & kind) !== 0}
-                onClick={() => rules.quizKinds !== kind && set({ quizKinds: rules.quizKinds ^ kind })}>{label}</button>
+                onClick={() => {
+                  const rest = rules.quizKinds & ~kind;
+                  if (rest !== rules.quizKinds) { if (rest) set({ quizKinds: rest }); } else set({ quizKinds: rest | kind });
+                }}>{label}</button>
             ))}
           </div>
           <p className="choice-desc">켠 종류에서 섞어 나와요. 하나는 켜 두어야 해요</p>

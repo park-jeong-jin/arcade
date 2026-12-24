@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import type { LolCard, RoomState } from '../hooks/useChat';
+import type { QuizCard, RoomState } from '../hooks/useChat';
 import { Countdown } from './Board';
 
-/** 문제 종류 (서버 LolQuiz.SKILL, TITLE, ITEM). 규칙에서는 더해서 쓴다 */
-export const QUIZ_KINDS: [number, string][] = [[1, '스킬 이름'], [2, '칭호'], [4, '아이템 가격']];
-const ASK: Record<number, string> = { 1: '이 스킬의 이름은?', 2: '이 칭호를 가진 챔피언은?', 4: '이 아이템의 가격은?' };
+/** 고르는 문제 종류 (서버 Quiz의 상수). 규칙에서는 더해서 쓴다. 롤은 스킬 1 + 칭호 2 + 아이템 4를 한꺼번에 */
+export const QUIZ_KINDS: [number, string][] = [[32, '상식'], [8, '사자성어'], [16, '신조어'], [7, '롤']];
+const ASK: Record<number, string> = {
+  32: '상식 · 정답은?', 8: '이 뜻의 사자성어는?', 16: '이 뜻의 신조어는?',
+  1: '롤 · 이 스킬의 이름은?', 2: '롤 · 이 칭호를 가진 챔피언은?', 4: '롤 · 이 아이템의 가격은?',
+};
 
-/** 롤 퀴즈: 이번 문제와 힌트, 입력칸. 판정과 힌트를 여는 때는 서버가 정한다 */
-export default function LolQuiz({ room, quiz: q, canPlay, onType, children }: {
-  room: RoomState; quiz: LolCard; canPlay: boolean; onType: (text: string) => void; children: React.ReactNode;
+/** 퀴즈: 이번 문제와 힌트, 입력칸. 판정과 힌트를 여는 때는 서버가 정한다 */
+export default function Quiz({ room, quiz: q, canPlay, onType, children }: {
+  room: RoomState; quiz: QuizCard; canPlay: boolean; onType: (text: string) => void; children: React.ReactNode;
 }) {
   const [text, setText] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,7 +48,7 @@ export default function LolQuiz({ room, quiz: q, canPlay, onType, children }: {
         {missed ? '틀렸어요' : q.answer === null ? null : q.solver < 0 ? '아무도 못 맞혔어요' : `${room.players[q.solver] ?? '(나감)'} +1점`}
       </p>
       {/* 라이엇 팬 프로젝트 정책(Legal Jibber Jabber)이 요구하는 고지 */}
-      <small className="quiz-legal" lang="en">This quiz was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</small>
+      {q.kind < 8 && <small className="quiz-legal" lang="en">This quiz was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</small>}
       {children}
     </div>
   );

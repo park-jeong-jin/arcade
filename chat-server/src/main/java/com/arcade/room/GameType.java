@@ -27,7 +27,7 @@ public enum GameType {
     SNAKES("뱀 사다리", 2, 6),
     YACHT("야추", 1, 4),
     SNOWBALL("눈싸움", 2, "파랑", "빨강"),
-    LOL("롤 퀴즈", 1, 6),
+    QUIZ("퀴즈", 1, 6),
     COLORMIX("색 맞추기", 1, 6),
     PAIRS("짝 맞추기", 2, 4),
     /** 여러 게임을 이어서 한다. 판은 Room이 Medley에서 뽑아 만든다 */
@@ -74,7 +74,7 @@ public enum GameType {
             case SNAKES -> new Snakes(players);
             case YACHT -> new Yacht(players);
             case SNOWBALL -> new Snowball();
-            case LOL -> new LolQuiz(players, rules.rounds(), rules.quizKinds());
+            case QUIZ -> new Quiz(players, rules.rounds(), rules.quizKinds());
             case COLORMIX -> new ColorMix(players, rules.rounds());
             case PAIRS -> new Pairs(players);
             case RANDOM -> throw new IllegalStateException("랜덤 게임은 Medley가 고른 게임으로 만든다");

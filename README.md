@@ -15,5 +15,5 @@ docker build -t arcade . && docker run -p 8080:8080 arcade   # http://localhost:
 Render: New → Web Service → 저장소 선택 → Language `Docker`, Region `Singapore`, Instance Type `Free`. 환경변수는 필요 없습니다.
 
 ## 저작권 고지
-롤 퀴즈의 챔피언·스킬·아이템 이름은 Riot Games의 것입니다.
+퀴즈에 나오는 리그 오브 레전드의 챔피언·스킬·아이템 이름은 Riot Games의 것입니다.
 This project was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.

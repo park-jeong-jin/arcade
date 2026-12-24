@@ -1,6 +1,6 @@
-"""롤 퀴즈 문제(src/main/resources/lol-quiz.tsv)를 라이엇 공개 데이터(Data Dragon)로 다시 만든다.
+"""퀴즈 문제(src/main/resources/lol-quiz.tsv)를 라이엇 공개 데이터(Data Dragon)로 다시 만든다.
 패치로 챔피언이나 아이템 가격이 바뀌면 돌리고 서버를 다시 켠다: python3 scripts/lol-quiz.py
-한 줄은 종류(1 스킬, 2 칭호, 4 아이템. LolQuiz의 상수와 같다), 문제, 정답
+한 줄은 종류(1 스킬, 2 칭호, 4 아이템. Quiz의 상수와 같다), 문제, 정답
 """
 import json
 import re

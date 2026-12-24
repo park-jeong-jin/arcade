@@ -106,7 +106,7 @@ const ICONS: Record<GameType, ReactNode> = {
     <path d="M3 7h3.5c4.5 0 6.5 10 11 10H21M3 17h3.5c1.6 0 2.9-1.3 4-3M13.5 10c1.1-1.7 2.4-3 4-3H21" />
     <path d="M18.5 4.5L21 7l-2.5 2.5M18.5 14.5L21 17l-2.5 2.5" />
   </>,
-  LOL: <>
+  QUIZ: <>
     <path d="M12 2.5l8 4.5v10l-8 4.5L4 17V7z" fill="currentColor" fillOpacity={0.25} />
     <path d="M9.3 9.5a2.7 2.7 0 1 1 4 2.4c-.8.5-1.3 1-1.3 1.9M12 16.8v.1" />
   </>,
@@ -133,7 +133,7 @@ const ICONS: Record<GameType, ReactNode> = {
 /** 게임 분류. 고르는 창에 분류도 게임도 여기 적은 순서대로(재밌는 것부터) 보여준다. Record라서 게임을 추가하면 분류를 정하지 않으면 타입 오류가 난다 */
 const CATEGORIES = ['파티', '아케이드', '순발력', '1:1 보드', '추리'] as const;
 const CATEGORY: Record<GameType, (typeof CATEGORIES)[number]> = {
-  RANDOM: '파티', DRAW: '파티', YACHT: '파티', ONECARD: '파티', LOL: '파티', PAIRS: '파티', COLORMIX: '파티', SNAKES: '파티', BINGO: '파티',
+  RANDOM: '파티', DRAW: '파티', YACHT: '파티', ONECARD: '파티', QUIZ: '파티', PAIRS: '파티', COLORMIX: '파티', SNAKES: '파티', BINGO: '파티',
   ALKKAGI: '아케이드', PLANETS: '아케이드', TERRITORY: '아케이드', SNOWBALL: '아케이드', TOWER: '아케이드', SHELL: '아케이드',
   SUM10: '순발력', TYPING: '순발력', ARROWS: '순발력', REACTION: '순발력', MATH: '순발력',
   OMOK: '1:1 보드', OTHELLO: '1:1 보드', DOTS: '1:1 보드', TICTACTOE: '1:1 보드',

@@ -24,7 +24,8 @@ room/Medley.java                     랜덤 게임 (인원에 맞는 게임 뽑�
 room/<게임>.java                     게임마다 하나 (Omok, Bingo, Alkkagi, Yacht …)
 config/ErrorAdvice.java              잘못된 요청을 /user/queue/errors 로 거절
 chat/ChatMessage.java                메시지 형식 (type, sender, content, timestamp)
-../resources/lol-quiz.tsv            롤 퀴즈 문제. 패치로 가격이 바뀌면 python3 scripts/lol-quiz.py 로 다시 만든다 (라이엇 공개 데이터)
+../resources/quiz.tsv                퀴즈의 상식(32)·사자성어(8)·신조어(16) 문제. 한 줄은 탭으로 나눈 종류, 문제, 정답, 받아줄 다른 답(|로 구분, 없어도 됨)
+../resources/lol-quiz.tsv            퀴즈의 롤 문제. 패치로 가격이 바뀌면 python3 scripts/lol-quiz.py 로 다시 만든다 (라이엇 공개 데이터)
 ```
 
 ## 메시지 경로

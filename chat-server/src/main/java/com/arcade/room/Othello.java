@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 오셀로 한 판. 8x8, 상대 돌을 내 돌 사이에 끼우면 뒤집는다. 뒤집을 수 있는 칸에만 둘 수 있다.
+ * 리버시 한 판. 8x8, 상대 돌을 내 돌 사이에 끼우면 뒤집는다. 뒤집을 수 있는 칸에만 둘 수 있다.
  * 둘 곳이 없으면 차례를 넘기고, 둘 다 둘 곳이 없으면 돌이 많은 쪽이 이긴다
  */
 class Othello implements Game {

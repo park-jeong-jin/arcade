@@ -278,9 +278,12 @@ export default function Dice(props: Props) {
           d.tilt += ((keep || out ? 0 : 1) - d.tilt) * jump; // 손에서만 비스듬히. 판에서는 내려다본 것처럼 나온 면이 반듯하다
         }
         const [shadow, cube] = el.children as unknown as HTMLElement[];
+        const pose = new DOMMatrix(`rotateX(${-16 * d.tilt}deg) rotateY(${14 * d.tilt}deg) ${spin} ${FACE[d.face - 1]}`);
         el.style.transform = `translate(${d.x}px, ${d.y}px)`;
         el.style.zIndex = p.shaking ? `${Math.round(d.h)}` : ''; // 튀어 오른 것이 위에 보인다
-        cube.style.transform = `translateY(${-d.h * 0.5}px) scale(${1 + d.h / 260}) perspective(600px) rotateX(${-16 * d.tilt}deg) rotateY(${14 * d.tilt}deg) ${spin} ${FACE[d.face - 1]}`;
+        cube.style.transform = `translateY(${-d.h * 0.5}px) scale(${1 + d.h / 260}) perspective(600px) ${pose}`;
+        // 화면과 거의 수직인 면(f1~f6 순서)은 그리지 않는다. 보이는 폭은 2px도 안 되는데 GPU가 가는 줄로 잘못 그릴 수 있다. 28/600은 원근에서 면이 딱 서는 값
+        [pose.m33, -pose.m23, pose.m13, -pose.m13, pose.m23, -pose.m33].forEach((n, f) => { (cube.children[f] as HTMLElement).style.visibility = n > 28 / 600 + 0.03 ? '' : 'hidden'; });
         shadow.style.transform = `translate(${d.h * 0.25}px, ${8 + d.h * 0.45}px) scale(${1 + d.h / 200})`;
         shadow.style.opacity = `${0.42 - Math.min(0.26, d.h / 400)}`;
         if (i === 0 && tag.current) tag.current.style.transform = `translate(${goal.x}px, ${goal.y + (goal.y - 84 < box.t - 10 ? 84 : -84)}px)`;
@@ -291,6 +294,12 @@ export default function Dice(props: Props) {
     return () => cancelAnimationFrame(frame);
   }, [count]);
 
+  const drop = () => {
+    const g = grip.current;
+    if (!g?.held) return;
+    g.held = false;
+    onRelease(Math.hypot(g.vx, g.vy));
+  };
   const key = (e: React.KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
   return (
     <div ref={slot} className={`dice${roll ? ' thrown' : ''}`} style={{ width: count > 1 ? 260 : 112 }}>
@@ -298,16 +307,14 @@ export default function Dice(props: Props) {
         onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); grip.current = { x: e.clientX, y: e.clientY, vx: 0, vy: 0, at: performance.now(), held: true }; onHold(); }}
         onPointerMove={(e) => {
           const g = grip.current, t = performance.now();
+          if (g?.held && !(e.buttons & 1)) return drop(); // 창 밖에서 떼면 pointerup이 안 올 수 있다. 돌아왔을 때 떼어져 있으면 놓은 것
           if (!g?.held || t - g.at < 4) return;
           const f = Math.min(1, (t - g.at) / 40); // 40ms쯤의 평균 빠르기
           grip.current = { x: e.clientX, y: e.clientY, vx: g.vx + ((e.clientX - g.x) / (t - g.at) - g.vx) * f, vy: g.vy + ((e.clientY - g.y) / (t - g.at) - g.vy) * f, at: t, held: true };
         }}
-        onPointerUp={() => {
-          const g = grip.current;
-          if (g) g.held = false;
-          onRelease(g ? Math.hypot(g.vx, g.vy) : 0);
-        }}
-        onPointerCancel={onCancel} onBlur={onCancel} onContextMenu={(e) => e.preventDefault()}
+        onPointerUp={drop} onLostPointerCapture={drop}
+        onPointerCancel={() => { if (grip.current) grip.current.held = false; onCancel(); }} onBlur={() => { if (!grip.current?.held) onCancel(); }} /* 키보드로 쥔 것만. 포인터는 포커스를 잃어도 놓는 걸 받는다 */
+        onContextMenu={(e) => e.preventDefault()}
         onKeyDown={(e) => { if (key(e)) { e.preventDefault(); if (!e.repeat) { grip.current = null; onHold(); } } }}
         onKeyUp={(e) => { if (key(e)) { e.preventDefault(); onRelease(0); } }}>
         {label && roll && !shaking && !disabled && <span className="dice-label">{label}</span>}
@@ -326,9 +333,14 @@ export default function Dice(props: Props) {
           </>
         );
         const set = (el: HTMLElement | null) => { els.current[i] = el; };
-        return onPick && !shaking
-          ? <button key={i} type="button" ref={set} className="die pick" aria-pressed={!!kept?.[i]}
-              aria-label={`${i + 1}번째 주사위 ${roll?.values[i] ?? ''}. 누르면 ${kept?.[i] ? '되돌려요' : '빼둬요'}`} onClick={() => onPick(i)}>{body}</button>
+        const pick = shaking ? undefined : onPick;
+        // 빼둘 수 있는 게임은 늘 버튼. 쥐고 멈출 때마다 태그가 바뀌면 주사위가 새로 만들어져 번쩍인다
+        return kept
+          ? <button key={i} type="button" ref={set} className={pick ? 'die pick' : 'die'} disabled={!pick} aria-pressed={!!kept[i]}
+              // 누르다 조금 밀려도 빼둔다. 마우스·터치는 놓을 때, 키보드는 click(detail 0)으로
+              onPointerDown={(e) => { if (e.button === 0) e.currentTarget.setPointerCapture(e.pointerId); }}
+              onPointerUp={(e) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) pick?.(i); }}
+              aria-label={`${i + 1}번째 주사위 ${roll?.values[i] ?? ''}. 누르면 ${kept[i] ? '되돌려요' : '빼둬요'}`} onClick={(e) => { if (e.detail === 0) pick?.(i); }}>{body}</button>
           : <span key={i} ref={set} className="die">{body}</span>;
       })}
       {roll && badge && <span ref={tag} className="dice-badge" aria-hidden="true"><b>{badge}</b></span>}

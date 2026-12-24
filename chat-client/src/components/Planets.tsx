@@ -82,7 +82,7 @@ function step(bodies: Body[], h: number) {
 }
 
 /**
- * 수박게임: 각자 자기 통. 통 위를 움직여 자리를 고르고 누르거나 스페이스로 떨어뜨린다. 같은 공끼리 닿으면 다음 공으로 합쳐진다.
+ * 공 합치기: 각자 자기 통. 통 위를 움직여 자리를 고르고 누르거나 스페이스로 떨어뜨린다. 같은 공끼리 닿으면 다음 공으로 합쳐진다.
  * 물리는 여기서 돌리고, 통 모습과 점수를 REPORT_MS마다 서버로 보낸다(다른 사람 화면에 작게 보인다). 공이 선 위에 OVER_SECONDS 넘게 있으면 끝
  */
 export default function PlanetsBoard({ room, canMove, onJar, children }: Omit<BoardProps, 'onMove'> & {

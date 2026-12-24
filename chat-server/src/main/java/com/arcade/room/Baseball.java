@@ -39,6 +39,11 @@ class Baseball extends GuessGame {
         return strikes + balls == 0 ? "OUT" : strikes + "S " + balls + "B";
     }
 
+    @Override
+    int anyGuess() {
+        return Integer.parseInt(randomSecret(secret.length()));
+    }
+
     /** 숫자로 오가서 앞의 0이 빠진다 (012 -> 12). 자릿수만큼 다시 채운다 */
     @Override
     String text(int guess) {

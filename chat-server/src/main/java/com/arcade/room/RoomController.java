@@ -128,11 +128,13 @@ public class RoomController {
         roomBySession.put(session, room);
         boolean wasOffline = room.isOffline(oldSession);
         String heldName = room.nameOf(oldSession);
+        sendToSession(session, "/queue/room-history", room.chat.list());
         update(room, () -> room.resume(oldSession, session, name),
                 wasOffline ? name + "님이 다시 연결되었습니다." : null);
         if (wasOffline) {
             // 끊긴 동안 잡아둔 닉네임을 푼다. 클라이언트는 목록에서 풀린 걸 보고 그 이름으로 바꾼다
             releaseName(heldName);
+            broadcastRooms(); // 혼자 있던 방이면 끊긴 동안 목록에서 숨겨졌다. 요약은 그대로라 update가 보내지 않는다
         } else {
             sendToSession(oldSession, "/queue/room", "null"); // 서버가 아직 모르는 끊긴 연결이거나, 복제된 탭
         }
@@ -171,7 +173,7 @@ public class RoomController {
             return;
         }
         update(room, () -> room.place(accessor.getSessionId(), request.cell()), null);
-        // 오셀로에서 상대가 둘 곳이 없을 때. 도트 앤 박스는 상자를 채울 때마다 이어 두니 알리지 않는다
+        // 리버시에서 상대가 둘 곳이 없을 때. 도트 앤 박스는 상자를 채울 때마다 이어 두니 알리지 않는다
         if (room.game() == GameType.OTHELLO && room.playing() && name.equals(room.turnName())) {
             sendNotice(room, "상대가 둘 곳이 없어 " + name + "님이 한 번 더 둡니다.");
         }
@@ -314,7 +316,7 @@ public class RoomController {
         update(room, () -> room.setReady(accessor.getSessionId(), request.ready()), null);
     }
 
-    /** 수박게임: 내 통 모습과 점수. 물리는 클라이언트가 돌린다 */
+    /** 공 합치기: 내 통 모습과 점수. 물리는 클라이언트가 돌린다 */
     @MessageMapping("/room.jar")
     public synchronized void jar(@Payload JarRequest request, SimpMessageHeaderAccessor accessor) {
         Room room = currentRoom(accessor);
@@ -492,12 +494,14 @@ public class RoomController {
                 case SUM10, ARROWS, TERRITORY, TOWER, PLANETS -> "시간이 끝났습니다.";
                 case REACTION -> "아무도 누르지 못했습니다.";
                 case SHELL, LOL, COLORMIX -> null; // 라운드나 힌트마다라 알리지 않는다. 정답은 화면에 나온다
-                case ALKKAGI -> room.turnName() == null ? "시간이 끝나 정한 수만 날아갑니다." : room.turnName() + "님이 제한시간을 넘겼습니다.";
+                case ALKKAGI -> room.turnName() == null ? "시간이 끝나 정한 수만 날아갑니다." : room.turnName() + "님이 제한시간을 넘겨 돌을 대신 튕겼습니다.";
                 case PAIRS -> room.turnName() == null ? null : room.turnName() + "님이 제한시간을 넘겨 카드를 대신 뒤집었습니다."; // 틀린 카드를 덮을 때는 조용히
-                case YACHT -> room.turnName() + "님이 제한시간을 넘겨 점수를 대신 적었습니다.";
+                case YACHT -> room.turnName() + "님이 제한시간을 넘겨 " + (room.unrolled() ? "주사위를 대신 굴렸습니다." : "점수를 대신 적었습니다.");
                 case SNAKES -> room.turnName() + "님이 제한시간을 넘겨 주사위를 대신 굴렸습니다.";
                 case ONECARD -> room.turnName() + "님이 제한시간을 넘겨 카드를 뽑았습니다.";
-                default -> room.turnName() + "님이 제한시간을 넘겼습니다.";
+                case BASEBALL, UPDOWN, BINGO -> room.turnName() + "님이 제한시간을 넘겨 숫자를 대신 불렀습니다.";
+                case SNOWBALL -> room.turnName() + "님이 제한시간을 넘겨 눈덩이를 대신 던졌습니다.";
+                default -> room.turnName() + "님이 제한시간을 넘겨 대신 뒀습니다.";
             };
             update(room, room::timeOut, notice);
         }
@@ -515,6 +519,7 @@ public class RoomController {
 
     private void sendChat(Room room, MessageType type, String sender, String content) {
         ChatMessage message = ChatMessage.of(type, sender, content);
+        room.chat.add(message);
         for (String session : room.sessions()) {
             sendToSession(session, "/queue/room-chat", message);
         }

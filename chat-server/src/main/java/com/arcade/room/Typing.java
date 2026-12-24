@@ -110,12 +110,6 @@ class Typing extends ScoreGame {
         endRound(-1, ++idle >= IDLE_LIMIT);
     }
 
-    /** 두 명 미만이 남으면 끝난다 */
-    @Override
-    boolean done() {
-        return Game.left(out).size() < 2;
-    }
-
     @Override
     public List<Integer> moves() {
         return List.copyOf(moves);

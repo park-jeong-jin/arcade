@@ -73,12 +73,6 @@ class Reaction extends ScoreGame {
         endRound(-1, "");
     }
 
-    /** 둘 이상이 하다 한 명만 남으면 그 사람이 이긴다. 혼자 하다 나가면 그냥 끝 */
-    @Override
-    boolean done() {
-        return Game.left(out).size() < Math.min(2, out.length);
-    }
-
     /** 이번 라운드가 끝나는 시각(ms). Room이 시간 제한으로 쓴다 */
     @Override
     public long deadline() {

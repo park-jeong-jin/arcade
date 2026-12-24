@@ -2,6 +2,7 @@ package com.arcade.room;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * 도트 앤 박스 한 판. 4x4 상자. 번갈아 선을 하나씩 긋고, 상자의 네 변을 완성하면 그 상자를 갖고 한 번 더 긋는다.
@@ -44,6 +45,12 @@ class DotsAndBoxes implements Game {
         } else if (!scored) {
             turn = 1 - player;
         }
+    }
+
+    /** 아무 선이나 대신 긋는다 */
+    @Override
+    public void timeOut() {
+        place(turn, Game.any(IntStream.range(0, board.length).filter(c -> board[c] == 0 && (c % SIZE + c / SIZE) % 2 == 1)));
     }
 
     @Override

@@ -130,13 +130,13 @@ const ICONS: Record<GameType, ReactNode> = {
   </>,
 };
 
-/** 게임 분류. 고르는 창에 이 순서대로 묶어 보여준다. Record라서 게임을 추가하면 분류를 정하지 않으면 타입 오류가 난다 */
-const CATEGORIES = ['1:1 보드', '순발력', '아케이드', '파티', '추리'] as const;
+/** 게임 분류. 고르는 창에 분류도 게임도 여기 적은 순서대로(재밌는 것부터) 보여준다. Record라서 게임을 추가하면 분류를 정하지 않으면 타입 오류가 난다 */
+const CATEGORIES = ['파티', '아케이드', '순발력', '1:1 보드', '추리'] as const;
 const CATEGORY: Record<GameType, (typeof CATEGORIES)[number]> = {
-  OMOK: '1:1 보드', TICTACTOE: '1:1 보드', OTHELLO: '1:1 보드', DOTS: '1:1 보드',
-  REACTION: '순발력', SUM10: '순발력', ARROWS: '순발력', TYPING: '순발력', MATH: '순발력',
-  TERRITORY: '아케이드', ALKKAGI: '아케이드', SNOWBALL: '아케이드', TOWER: '아케이드', PLANETS: '아케이드', SHELL: '아케이드',
-  RANDOM: '파티', DRAW: '파티', SNAKES: '파티', YACHT: '파티', BINGO: '파티', LOL: '파티', COLORMIX: '파티', PAIRS: '파티', ONECARD: '파티',
+  RANDOM: '파티', DRAW: '파티', YACHT: '파티', ONECARD: '파티', LOL: '파티', PAIRS: '파티', COLORMIX: '파티', SNAKES: '파티', BINGO: '파티',
+  ALKKAGI: '아케이드', PLANETS: '아케이드', TERRITORY: '아케이드', SNOWBALL: '아케이드', TOWER: '아케이드', SHELL: '아케이드',
+  SUM10: '순발력', TYPING: '순발력', ARROWS: '순발력', REACTION: '순발력', MATH: '순발력',
+  OMOK: '1:1 보드', OTHELLO: '1:1 보드', DOTS: '1:1 보드', TICTACTOE: '1:1 보드',
   BASEBALL: '추리', UPDOWN: '추리',
 };
 
@@ -154,7 +154,7 @@ export function GameIcon({ type }: { type: GameType }) {
  * 안은 라디오 버튼 하나의 묶음이라 키보드 화살표로도 고른다
  */
 export default function GamePicker({ value, onChange }: { value: GameType; onChange: (game: GameType) => void }) {
-  const games = Object.keys(GAMES) as GameType[];
+  const games = Object.keys(CATEGORY) as GameType[];
   const [hovered, setHovered] = useState<GameType | null>(null);
   const shown = hovered ?? value;
   return (
@@ -168,6 +168,7 @@ export default function GamePicker({ value, onChange }: { value: GameType; onCha
             {games.filter((type) => CATEGORY[type] === category).map((type) => (
               <label key={type} className="game-card" data-game={type} onMouseEnter={() => setHovered(type)}>
                 <input type="radio" name="game" value={type} checked={value === type} onChange={() => onChange(type)}
+                  onClick={() => value === type && onChange(type)} /* 이미 고른 것을 눌러도 창이 닫히게 */
                   aria-description={`${GAMES[type].players}. ${GAMES[type].desc}`} />
                 <span className="icon" aria-hidden="true"><GameIcon type={type} /></span>
                 <span className="name">{GAMES[type].label}</span>

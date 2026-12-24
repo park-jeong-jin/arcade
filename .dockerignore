@@ -1,0 +1,8 @@
+.git
+.vscode
+docs
+**/.DS_Store
+**/.env
+**/node_modules
+**/dist
+**/target

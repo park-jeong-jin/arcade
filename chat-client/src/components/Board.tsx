@@ -46,8 +46,11 @@ export function RoundFlash({ n, text, mine }: { n: number; text: string; mine: b
   return shown && <span className={shown.mine ? 'round-flash mine' : 'round-flash'}>{shown.text}</span>;
 }
 
-/** 이번 차례의 남은 시간. 시간 초과 판정은 서버가 하고 여기서는 보여주기만 한다 */
-export function Countdown({ room, ms }: { room: RoomState; ms: number }) {
+/** 남은 시간이 이만큼이면 눈에 띄게 알린다 */
+const SOON_MS = 10_000;
+
+/** 남은 시간(ms). 시간 초과 판정은 서버가 하고 여기서는 보여주기만 한다 */
+function useLeft(room: RoomState, ms: number) {
   const [left, setLeft] = useState(ms);
   useEffect(() => {
     const end = Date.now() + ms; // 컴퓨터마다 시계가 달라서 끝나는 시각 대신 남은 시간을 받는다
@@ -56,10 +59,29 @@ export function Countdown({ room, ms }: { room: RoomState; ms: number }) {
     const id = setInterval(tick, 250);
     return () => clearInterval(id);
   }, [room, ms]);
+  return left;
+}
+
+/** 이번 차례의 남은 시간 */
+export function Countdown({ room, ms }: { room: RoomState; ms: number }) {
+  const left = useLeft(room, ms);
   const s = Math.ceil(left / 1000);
   return (
-    <span role="timer" className={left <= 5000 ? 'timer urgent' : 'timer'}>
+    <span role="timer" className={left <= SOON_MS ? 'timer urgent' : 'timer'}>
       {s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s}초`}
     </span>
+  );
+}
+
+/** 게임 영역 위의 안내. 차례 시간이 10초 남으면 남은 초와 시간이 지나면 벌어질 일(auto)로 바뀐다. 안내 자리를 그대로 써서 판이 밀리지 않는다 */
+export function TurnNote({ room, ms, auto, mine, className, children }: { room: RoomState; ms: number; auto: string; mine: boolean; className: string; children: React.ReactNode }) {
+  const left = useLeft(room, ms);
+  if (left > SOON_MS) return <p role="status" className={className}>{children}</p>;
+  return (
+    <p role="status" className={mine ? 'game-note hurry mine' : 'game-note hurry'}>
+      {/* 초마다 읽어 주지 않게 숫자는 화면에만 */}
+      <strong aria-hidden="true">{Math.ceil(left / 1000)}</strong>
+      <span>{mine ? `시간이 지나면 ${auto}` : `${room.players[room.turn] ?? ''}님 차례`}</span>
+    </p>
   );
 }

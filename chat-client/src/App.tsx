@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "react";
+import { useAlert } from "./hooks/useAlert";
 import { GAMES, useChat } from "./hooks/useChat";
 import MenuBar from "./components/MenuBar";
 import RoomList from "./components/RoomList";
@@ -10,6 +11,10 @@ export default function App() {
 
   const invited = invite && !room ? rooms.find((r) => r.id === invite.id) : undefined; // 그사이 없어진 방이면 초대도 숨긴다
   const canSit = !!invited && !invited.playing && invited.players < invited.seats;
+
+  const seated = !!room?.playing && room.me >= 0;
+  // 차례가 없는 게임(turn -1)은 시작할 때 한 번 알린다
+  useAlert(invited ? "초대가 왔어요" : seated && room.turn === room.me ? "내 차례" : seated && room.turn < 0 ? "게임 중" : null);
 
   // 한 번이라도 연결됐으면 끊긴 것, 아니면 처음 여는 중. 처음 연결이 실패하면 error
   const everConnected = useRef(false);

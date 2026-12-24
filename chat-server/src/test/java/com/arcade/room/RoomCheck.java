@@ -44,6 +44,7 @@ public class RoomCheck {
         checkSnakes();
         checkSnowball();
         checkYacht();
+        checkAutoPlay();
         checkReady();
         checkPassHost();
         checkAlkkagiRealtime();
@@ -113,6 +114,8 @@ public class RoomCheck {
         checkReconnect();
         checkWaiting();
         checkFinish();
+        lastOneWins();
+        chatLog();
         System.out.println("OK");
     }
 
@@ -138,9 +141,8 @@ public class RoomCheck {
                 && "철수2".equals(view.players().get(0)), "자리와 방장, 판을 되찾음");
 
         room.timeOut();
-        check("철수2".equals(room.winner()) && room.deadline() == 0, "백 차례에 시간 초과면 흑 승리");
-        check(room.view("a2").winLine().isEmpty(), "시간 초과는 이긴 돌이 없음");
-        check(!room.view("a2").resigned(), "시간 초과는 기권이 아님");
+        check(room.playing() && room.view("a2").moves().size() == 2 && room.view("a2").turn() == 0 && room.deadline() > 0, "백 차례에 시간 초과면 대신 두고 흑 차례");
+        room.resign("b2");
         room.changeRules("a2", new Rules(false, false, false, 0, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false));
         go(room, "a2");
         check(room.view("a2").turnMs() == null, "제한시간 없음");
@@ -366,12 +368,11 @@ public class RoomCheck {
         check(!solo.playing() && solo.winner() == null && "7".equals(solo.answer()), "혼자 하다 그만두면 승자 없이 끝");
 
         UpDown idle = new UpDown(7, 2);
-        idle.timeOut();
-        check(!idle.playing() && idle.winner() == null && "7".equals(idle.answer()), "아무도 추측 안 하고 시간 초과면 무승부");
-        UpDown late = new UpDown(7, 2);
-        late.place(0, 3);
-        late.timeOut();
-        check(!late.playing() && late.winner() == 0, "추측이 있었으면 시간 초과는 기권");
+        while (idle.playing()) idle.timeOut();
+        check(idle.winner() != null && idle.moves().stream().distinct().count() == idle.moves().size(), "시간 초과면 안 나온 숫자를 대신 부름");
+        Baseball ball = new Baseball("0123", 2);
+        ball.timeOut();
+        check(ball.moves().size() == 1, "숫자야구도 형식에 맞게 대신 부름");
 
         Room room = new Room(1, "방", GameType.UPDOWN);
         room.enter("a", "가", false);
@@ -386,8 +387,8 @@ public class RoomCheck {
         rejects(() -> room.moveTo("b", 3), "게임 중 빈자리에 못 앉음");
         room.leave("c");
         check(room.playing() && room.deadline() > 0, "여럿이면 한 명 나가도 계속");
-        room.timeOut();
-        check(!room.playing() && room.winner() == null && room.deadline() == 0, "아무도 추측 안 했으면 시간 초과로 혼자 남아도 무승부");
+        room.resign("d");
+        check(!room.playing() && "가".equals(room.winner()) && room.deadline() == 0, "한 명 남으면 끝");
         go(room, "a");
         check(room.view("d").me() == 0 && room.view("a").me() == 1, "같은 사람끼리 다시 하면 순서가 돌아감");
 
@@ -398,7 +399,7 @@ public class RoomCheck {
         go(three, "a");
         long before = three.deadline();
         three.timeOut();
-        check(three.playing() && three.view("a").turn() == 1 && three.deadline() >= before, "셋 중 시간 초과면 다음 사람 차례, 시간 다시");
+        check(!three.playing() || three.view("a").turn() == 1 && three.deadline() >= before, "셋 중 시간 초과면 다음 사람 차례, 시간 다시");
 
         Room alone = new Room(2, "혼자", GameType.BASEBALL);
         alone.enter("a", "가", false);
@@ -678,12 +679,12 @@ public class RoomCheck {
         t.timeOut();
         check(t.winner() == 0, "혼자 하면 끝날 때 이긴 것으로");
 
-        SumTen r = new SumTen(2, b, () -> 5);
+        SumTen r = new SumTen(3, b, () -> 5);
         r.resign(1);
-        check(r.playing(), "한 명이 나가도 계속");
+        check(r.playing(), "둘이 남으면 계속");
         rejects(() -> r.place(1, 0 * c + 1), "나간 사람은 못 둠");
         r.resign(0);
-        check(!r.playing() && r.winner() == null, "모두 나가면 끝");
+        check(!r.playing() && r.winner() == 2, "한 명만 남으면 승리");
 
         // 방: 혼자 시작하고, 수를 둬도 게임 시간은 그대로
         Room room = new Room(7, "합", GameType.SUM10);
@@ -787,12 +788,16 @@ public class RoomCheck {
         y.place(0, Yacht.RECORD + 6);
         check(y.turn() == 1 && y.scores().get(0) == choice && y.board()[7 + 12 + 6] == choice && y.board()[5] == 0, "적으면 차례가 넘어감");
         y.timeOut();
-        check(y.turn() == 0 && y.moves().get(y.moves().size() - 1) >= Yacht.RECORD, "시간을 넘기면 대신 굴리고 적음");
+        check(y.turn() == 1 && y.board()[5] == 1 && y.deadline() > 0, "시간을 넘기면 대신 굴려서 보여줌");
+        rejects(() -> y.place(0, 0), "보여주는 동안에도 남의 차례");
+        check(y.deadline() > 0, "거절된 수는 보여주는 시간을 안 바꿈");
+        y.timeOut();
+        check(y.deadline() == 0 && y.turn() == 0 && y.moves().get(y.moves().size() - 1) >= Yacht.RECORD, "보여준 뒤 적음");
         y.place(0, 0);
         rejects(() -> y.place(0, Yacht.RECORD + 6), "한 칸은 한 번만");
         int turns = 0;
         while (y.playing()) { y.timeOut(); turns++; }
-        check(turns == 22 && y.scores().get(y.winner() == null ? 0 : y.winner()) >= y.scores().get(0), "모두 채우면 총점으로 승자 " + turns);
+        check(turns == 43 && y.scores().get(y.winner() == null ? 0 : y.winner()) >= y.scores().get(0), "모두 채우면 총점으로 승자 " + turns);
         for (int p = 0; p < 2; p++) {
             int[] c = java.util.Arrays.copyOfRange(y.board(), 7 + 12 * (p + 1), 7 + 12 * (p + 2));
             int upper = java.util.Arrays.stream(c, 0, 6).sum();
@@ -805,8 +810,25 @@ public class RoomCheck {
         three.resign(2);
         check(!three.playing() && three.winner() == 1, "한 명 남으면 승리");
         Yacht solo = new Yacht(1);
-        for (int i = 0; i < 12; i++) solo.timeOut();
+        solo.timeOut();
+        solo.place(0, 0);
+        check(solo.deadline() == 0 && solo.board()[5] == 2, "보여주는 사이 돌아오면 이어서 굴림");
+        for (int i = 0; i < 23; i++) solo.timeOut();
         check(!solo.playing() && solo.winner() == 0, "혼자서도 끝까지");
+    }
+
+    /** 차례가 있는 게임은 시간을 넘겨도 지지 않고 대신 둔다. 둘 다 자리를 비워도 규칙에 어긋나지 않고 끝난다 */
+    private static void checkAutoPlay() {
+        for (int i = 0; i < 30; i++) {
+            for (Game g : java.util.List.of(new Omok(new Rules(true, true, true, 30, 3, false, 5, 90, 3, 50, 12, 0, 1, false, LolQuiz.ALL, false, false)),
+                    new Othello(), new TicTacToe(false), new TicTacToe(true), new DotsAndBoxes(), new Baseball("012", 2), new UpDown(2), new Snowball(),
+                    new Alkkagi(2, Alkkagi.TURN, 0, 2), new Alkkagi(4, Alkkagi.TURN, 0, 0))) {
+                g.timeOut();
+                check(g.moves().size() == 1, "대신 한 수: " + g.getClass());
+                for (int n = 0; n < 5000 && g.playing(); n++) g.timeOut();
+                check(!g.playing(), "끝까지 진행됨: " + g.getClass());
+            }
+        }
     }
 
     private static void checkSnowball() {
@@ -1273,13 +1295,15 @@ public class RoomCheck {
         Room room = new Room(1, "방", GameType.COLORMIX);
         room.enter("a", "철수", false);
         room.enter("b", "영희", false);
+        room.enter("c", "민수", false);
         go(room, "a");
         long before = room.deadline();
         room.place("a", ColorMix.encode(1, true, 1, 0, 0, 0, 0));
+        room.place("b", ColorMix.encode(1, true, 1, 0, 0, 0, 0));
+        room.resign("c");
+        check(room.playing() && room.view("a").mix().recipe() != null && room.deadline() < before, "기권으로 공개되면 방의 마감도 당겨짐");
         room.resign("b");
-        check(room.view("a").mix().recipe() != null && room.deadline() < before, "기권으로 공개되면 방의 마감도 당겨짐");
-        for (int i = 0; i < 9; i++) room.timeOut();
-        check(!room.playing() && room.deadline() == 0 && "철수".equals(room.winner()) && room.view("a").mix() != null, "남은 사람이 끝까지");
+        check(!room.playing() && room.deadline() == 0 && "철수".equals(room.winner()) && room.view("a").mix() != null, "한 명만 남으면 승리");
     }
 
     private static void checkShell() {
@@ -1385,15 +1409,15 @@ public class RoomCheck {
         play.accept(back, new int[][] {{0, 4}, {3, 5}, {2, 4 + 5}});
         check(back.scores().get(0) == 20, "벽에 닿으면 출발점 쪽으로 꺾어 저절로 완성된다: " + back.scores());
         // 남의 땅도 먹는다: 1번의 2x2 땅을 0번이 둘러싼다
-        Territory eat = new Territory(2, new int[][] {{5, 0, 2}, {8, 0, 2}}, new java.util.Random(1));
+        Territory eat = new Territory(3, new int[][] {{5, 0, 2}, {8, 0, 2}, {30, 10, 2}}, new java.util.Random(1));
         int[][] small = {{2, 2}, {1, 2}, {0, 2}, {3, 2}};
         for (int[] k : small) { eat.place(1, k[0]); eat.tick(); eat.tick(); }
         check(eat.scores().get(1) == 4, "1번 땅: " + eat.scores());
         eat.resign(1);
         play.accept(eat, new int[][] {{1, 8}, {0, 8}, {3, 8}});
-        check(eat.scores().equals(java.util.List.of(64, 0)), "둘러싸면 남의 땅도 내 땅: " + eat.scores());
+        check(eat.scores().equals(java.util.List.of(64, 0, 0)), "둘러싸면 남의 땅도 내 땅: " + eat.scores());
         // 선 끊기: 0번이 아래로 긋는 선을 1번이 왼쪽에서 밟는다
-        Territory cut = new Territory(2, new int[][] {{3, 0, 2}, {0, 2, 1}}, new java.util.Random(3));
+        Territory cut = new Territory(3, new int[][] {{3, 0, 2}, {0, 2, 1}, {30, 10, 2}}, new java.util.Random(3));
         cut.tick(); cut.tick(); cut.tick();
         int at = cut.moves().get(0), x = at % vw, y = at / vw;
         check(cut.lines().get(0).equals(java.util.List.of(at)) && (x == 0 || y == 0 || x == Territory.W || y == Territory.H) && cut.lines().get(1).size() == 4,
@@ -1402,8 +1426,8 @@ public class RoomCheck {
         check(cut.moves().get(1) == -1 && cut.lines().get(1).isEmpty() && cut.playing(), "나가면 판에서 빠지고 게임은 계속");
         cut.tick();
         check(cut.moves().get(1) == -1, "나간 사람은 안 움직임");
-        cut.timeOut();
-        check(!cut.playing() && cut.winner() == 0, "나간 사람은 빼고 승자");
+        cut.resign(2);
+        check(!cut.playing() && cut.winner() == 0, "한 명만 남으면 승리");
         // 시작 자리: 판 테두리 아무 데나, 서로 떨어져서, 첫 틱부터 테두리를 따라
         java.util.Set<Integer> starts = new java.util.HashSet<>();
         for (int i = 0; i < 2000; i++) {
@@ -1459,9 +1483,7 @@ public class RoomCheck {
         check(!a.playing() && a.winner() == 0, "시간 끝, 점수 높은 사람 승");
         Arrows tie = new Arrows(2, new int[] {0});
         tie.resign(1);
-        check(tie.playing(), "한 명 남아도 계속");
-        tie.timeOut();
-        check(tie.winner() == 0, "나간 사람은 빼고 0점 단독 1등");
+        check(!tie.playing() && tie.winner() == 0, "한 명 남으면 0점이어도 승리");
         check(java.util.Arrays.stream(new Arrows(1, true).board()).distinct().sorted().boxed().toList().equals(java.util.List.of(1, 3)), "좌우만");
         check(java.util.Arrays.stream(new Arrows(1, false).board()).distinct().count() == 4, "상하좌우");
         Room room = new Room(9, "화살표", GameType.ARROWS);
@@ -1844,6 +1866,29 @@ public class RoomCheck {
             hosts.add(tie.host());
         }
         check(hosts.equals(java.util.Set.of("b", "c")), "공동 1등 중 무작위로 방장: " + hosts);
+    }
+
+    /** 점수로 겨루는 게임: 둘이 하다 한 명이 기권하면 바로 남은 사람이 이긴다. 혼자 하는 판은 그대로 계속한다 */
+    private static void lastOneWins() {
+        for (GameType type : GameType.values()) {
+            if (type == GameType.RANDOM) continue;
+            Room room = new Room(1, "방", type);
+            room.enter("a", "철수", false);
+            room.enter("b", "영희", false);
+            go(room, "a");
+            room.resign("b");
+            check(!room.playing() && "철수".equals(room.winner()) && room.deadline() == 0, "한 명 기권하면 끝: " + type);
+        }
+    }
+
+    /** 최근 메시지만 오래된 순서로 남긴다 */
+    private static void chatLog() {
+        com.arcade.chat.ChatLog log = new com.arcade.chat.ChatLog();
+        for (int i = 0; i < com.arcade.chat.ChatLog.MAX + 5; i++) {
+            log.add(com.arcade.chat.ChatMessage.of(com.arcade.chat.ChatMessage.MessageType.CHAT, "철수", "" + i));
+        }
+        var list = log.list();
+        check(list.size() == com.arcade.chat.ChatLog.MAX && "5".equals(list.get(0).content()), "최근 것만 순서대로");
     }
 
     private static void check(boolean ok, String what) {

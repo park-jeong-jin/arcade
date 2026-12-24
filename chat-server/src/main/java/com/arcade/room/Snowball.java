@@ -94,6 +94,13 @@ class Snowball implements Game {
         }
     }
 
+    /** 상대 쪽으로 아무 세기로나 대신 던진다 */
+    @Override
+    public void timeOut() {
+        double pull = 90 + random.nextInt(80);
+        shoot(turn, turn == 0 ? -pull : pull, pull);
+    }
+
     /** 눈덩이가 닿은 부위. 둘에 걸치면 더 깊이 닿은 쪽, 안 닿았으면 -1 */
     private static int partAt(double dx, double height) {
         int hit = -1;

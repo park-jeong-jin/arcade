@@ -152,7 +152,7 @@ class ColorMix extends ScoreGame {
     @Override
     public void resign(int player) {
         super.resign(player);
-        revealIfAllReady();
+        if (playing()) revealIfAllReady();
     }
 
     @Override

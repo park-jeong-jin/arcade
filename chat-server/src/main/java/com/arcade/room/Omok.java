@@ -21,7 +21,7 @@ class Omok implements Game {
     private final List<Integer> moves = new ArrayList<>();      // 수순. 짝수 번째는 흑, 홀수 번째는 백
     private final int[] board;                                  // 0 빈칸, 1 흑, 2 백
     private Map<Integer, String> forbidden = Map.of();          // 지금 둘 사람의 금수 자리 -> 걸린 규칙 ("3-3" 등)
-    private final Set<Integer> winLine = new TreeSet<>();       // 이긴 돌들. 기권이나 시간 초과면 비어 있다
+    private final Set<Integer> winLine = new TreeSet<>();       // 이긴 돌들. 기권이면 비어 있다
     private Integer winner;                                     // 0 흑, 1 백, null이면 진행 중이거나 무승부
 
     Omok(Rules rules) {

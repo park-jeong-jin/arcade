@@ -5,7 +5,7 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * 수박게임 한 판. 각자 자기 통에 공을 떨어뜨리고, 같은 공끼리 닿으면 한 단계 큰 공으로 합쳐진다.
+ * 공 합치기 한 판. 각자 자기 통에 공을 떨어뜨리고, 같은 공끼리 닿으면 한 단계 큰 공으로 합쳐진다.
  * 물리는 각 클라이언트가 돌리고 서버는 통의 모습(남에게 보여 줄 공들)과 점수, 넘쳤는지만 받는다.
  * 점수는 줄지 않고 한 번에 MAX_GAIN보다 많이 오르지 않아야 받는다. 넘치면 그 사람은 끝이지만 점수는 남는다.
  * 게임 전체에 시간 하나(Room이 rules.drawSeconds로 잰다). 시간이 끝나거나 모두 끝나면 점수로 승자(공동 1등이면 무승부)
@@ -54,10 +54,10 @@ class Planets extends ScoreGame {
         }
     }
 
-    /** 모두 넘쳤거나 나갔다 */
+    /** 한 명만 남았거나 모두 넘쳤다 */
     @Override
     boolean done() {
-        return Game.left(out).stream().allMatch(p -> over[p]);
+        return super.done() || Game.left(out).stream().allMatch(p -> over[p]);
     }
 
     List<Jar> jars() {
@@ -68,7 +68,7 @@ class Planets extends ScoreGame {
 
     @Override
     public void place(int player, int cell) {
-        throw new IllegalArgumentException("수박게임은 통을 보냅니다.");
+        throw new IllegalArgumentException("공 합치기은 통을 보냅니다.");
     }
 
     @Override

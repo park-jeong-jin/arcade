@@ -5,8 +5,8 @@ import java.util.List;
 
 /**
  * 서버가 정한 같은 정답을 1~4명이 돌아가며 추측하는 게임(숫자야구, 업다운). 먼저 맞힌 사람이 이긴다.
- * 기권(나가기, 시간 초과)한 사람은 빠지고 나머지가 계속한다. 여럿이 하다 한 명만 남으면 그 사람이 이긴다.
- * 단, 아무도 추측하지 않았는데 시간 초과로 한 명만 남으면 무승부다.
+ * 기권(나가기)한 사람은 빠지고 나머지가 계속한다. 여럿이 하다 한 명만 남으면 그 사람이 이긴다.
+ * 제한시간을 넘기면 아직 안 나온 숫자를 아무거나 대신 부른다.
  * 추측은 cell 자리에 숫자로 받는다
  */
 abstract class GuessGame implements Game {
@@ -27,6 +27,9 @@ abstract class GuessGame implements Game {
 
     /** 추측을 판정한 문구. 형식이 틀리면 IllegalArgumentException */
     abstract String judge(String guess, String secret);
+
+    /** 형식에 맞는 아무 추측. 시간을 넘긴 사람 대신 부른다 */
+    abstract int anyGuess();
 
     /** 숫자로 받은 추측을 정답과 비교할 글자로. 숫자야구는 앞의 0을 다시 채운다 */
     String text(int guess) {
@@ -67,14 +70,12 @@ abstract class GuessGame implements Game {
         }
     }
 
-    /** 시간 초과는 기권이다. 다만 아무도 추측하지 않은 채 한 명만 남으면 이긴 게 아니라 무승부로 끝낸다 */
+    /** 정답이 나오면 끝나니, 진행 중이면 안 나온 숫자가 늘 남아 있다 */
     @Override
     public void timeOut() {
-        resign(turn);
-        if (winner != null && moves.isEmpty()) {
-            winner = null;
-            over = true;
-        }
+        int guess;
+        do guess = anyGuess(); while (moves.contains(guess));
+        place(turn, guess);
     }
 
     @Override

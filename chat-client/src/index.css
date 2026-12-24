@@ -16,7 +16,7 @@ body {
   color: #191f28;
   font-synthesis-weight: none; /* 레트로 글꼴은 굵기가 하나라 억지로 두껍게 하면 뭉갠다 */
 }
-#root { height: 100vh; display: flex; flex-direction: column; }
+#root { height: 100vh; height: 100dvh; /* 휴대폰 주소창만큼 줄어든 높이 */ display: flex; flex-direction: column; }
 .app {
   width: 100%;
   max-width: 720px;
@@ -132,6 +132,9 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .player.vacant .meta { color: inherit; }
 .timer { flex-shrink: 0; font-variant-numeric: tabular-nums; font-weight: 700; color: var(--game, #191f28); }
 .timer.urgent { color: #dc2626; }
+/* 이름 옆의 차례 시간은 색을 채워 한눈에 보이게 */
+.player .timer, .live-ranks .timer { padding: 0 8px; background: var(--game, #191f28); color: #fff; font-size: 17px; }
+.player .timer.urgent, .live-ranks .timer.urgent { background: #dc2626; }
 .player.turn { border-color: var(--game, #191f28); background: color-mix(in srgb, var(--game, #191f28) 12%, #fff); box-shadow: 0 0 0 3px color-mix(in srgb, var(--game, #191f28) 20%, transparent); animation: turn 1.6s ease-in-out infinite; }
 @keyframes turn { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--game, #191f28) 10%, transparent); } }
 /* 게임 영역 위의 안내. 비어 있으면 보이지 않지만 높이는 지켜서, 떴다 사라져도 판이 움직이지 않는다 */
@@ -140,6 +143,11 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .game-note:empty { visibility: hidden; }
 .game-note.mine-turn { background: transparent; color: var(--game, #191f28); font-size: 17px; }
 .game-note.denied { background: #dc2626; color: #fff; }
+/* 차례 시간이 10초 남았을 때. 판을 내려 보고 있어도 보이게 화면 위에 붙는다 */
+.game-note.hurry { position: sticky; top: 8px; z-index: 9; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 16px; border: 2px solid #dc2626; background: #fff; color: #dc2626; font-size: 15px; line-height: 1.2; }
+.game-note.hurry strong { min-width: 1.2em; font-size: 26px; line-height: 1; font-variant-numeric: tabular-nums; }
+.game-note.hurry.mine { min-height: 34px; background: #dc2626; color: #fff; font-size: 17px; animation: pulse 1s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .game-note.hurry.mine { animation: none; } }
 .game-stage > :not(.game-note) { align-self: center; max-width: 100%; }
 .game-room { border-top: 4px solid var(--game, transparent); }
 /* 게임 설정: 지금 게임 카드와 설정마다 버튼 묶음. 넓으면 한 줄로 이어지고 좁으면 접힌다 */
@@ -186,7 +194,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
     linear-gradient(to right, var(--grid, #b4bac5) 1px, transparent 1px) 0 0 / calc(100% / (var(--size, 15) - 1)) 100%,
     linear-gradient(var(--grid, #b4bac5) 1px, transparent 1px) 0 0 / 100% calc(100% / (var(--size, 15) - 1));
 }
-/* 오목은 교차점에, 틱택토와 오셀로는 칸 안에 둔다 */
+/* 오목은 교차점에, 틱택토와 리버시는 칸 안에 둔다 */
 [data-game='OMOK'] .board, [data-game='TICTACTOE'] .board, [data-game='OTHELLO'] .board { border: 4px solid var(--ink); }
 [data-game='OMOK'] .board { background: #e4b874; }
 [data-game='OMOK'] .board::before {
@@ -293,6 +301,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .quiz-blanks i { height: 36px; color: var(--ink); font: 24px/34px var(--retro); text-align: center; }
 .quiz-blanks .cell { width: 30px; border-bottom: 4px solid var(--ink); }
 .quiz-note { min-height: 24px; margin: 0; font-size: 15px; font-weight: 700; color: #15803d; text-align: center; }
+.quiz-legal { max-width: 460px; margin: 0 auto; color: #6b7684; font-size: 11px; text-align: center; }
 .quiz-note.miss { color: #dc2626; animation: shake .3s; }
 @media (prefers-reduced-motion: reduce) { .quiz-note.miss { animation: none; } }
 .type-hint { margin: -4px 0 0; color: #dc2626; font-size: 13px; }
@@ -444,6 +453,8 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .result-ranks .value { font-weight: 700; font-variant-numeric: tabular-nums; }
 /* 판마다 button 스타일이 달라서 결과 버튼은 한 곳에서 덮어쓴다 (특이도 0,2,1 이상 필요) */
 .game-room .result button, .game-room .result button:enabled:hover { aspect-ratio: auto; padding: 8px 24px; border: 0; border-radius: 0; background: var(--accent); color: var(--ink); box-shadow: inset 0 0 0 2px var(--ink), 0 3px 0 var(--ink); font-size: 14px; font-weight: 400; }
+.result-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.game-room .result button.plain, .game-room .result button.plain:enabled:hover { background: #fff; box-shadow: inset 0 0 0 2px var(--ink); }
 .game-room .result button:enabled:active { transform: translateY(3px); box-shadow: inset 0 0 0 2px var(--ink); }
 
 /* 메뉴바 */
@@ -494,6 +505,8 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .settings label { display: block; margin-bottom: 6px; font-size: 13px; color: #4e5968; }
 .settings form div { display: flex; gap: 6px; }
 .settings input { width: 170px; padding: 8px 10px; font-size: 14px; }
+.settings label.sound { display: flex; align-items: center; gap: 6px; margin: 12px 0 0; }
+.settings .sound input { width: 16px; height: 16px; margin: 0; padding: 0; }
 .settings form button { padding: 8px 14px; font-size: 14px; }
 .settings .actions { justify-content: flex-end; margin-top: 12px; }
 
@@ -866,8 +879,8 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 [data-game='ARROWS'] { --game: #7c3aed; }
 .arrows-area { position: relative; width: min(100%, 720px); margin: 10px auto 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .arrow-lanes { position: relative; display: flex; justify-content: center; gap: 8px; width: 100%; min-height: 200px; }
-.arrow-lane { --step: 44px; flex: 0 1 110px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 8px 4px; border: 2px solid #191f28; border-radius: 0; background: #fff; }
-.arrow-lane.mine { --step: 52px; flex-basis: 150px; border: 2px solid var(--game); }
+.arrow-lane { --fit: calc((100vh - 335px) / 8); --step: clamp(26px, var(--fit), 44px); flex: 0 1 110px; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 8px 4px; border: 2px solid #191f28; border-radius: 0; background: #fff; }
+.arrow-lane.mine { --step: clamp(26px, var(--fit), 52px); flex-basis: 150px; border: 2px solid var(--game); }
 .arrow-stack { position: relative; width: 100%; height: calc(var(--step) * 8); overflow: hidden; }
 .arrow-stack[data-wrong] { animation: shake .25s; }
 /* 방향마다 고유 색: ↑ 파랑, → 주황, ↓ 초록, ← 분홍 */
@@ -901,10 +914,16 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 @media (pointer: fine) { .arrow-pad { display: none; } }
 @media (prefers-reduced-motion: reduce) { .arrow, .arrow.gone, .beat, .arrow-combo { transition: none; animation: none; } .arrow.gone { opacity: 0; } .arrow-stack[data-wrong] { animation: none; } }
 
+/* 휴대폰: 방향 버튼까지 한 화면에. 이름과 점수는 줄마다 있으니 위 순위표는 뺀다 */
+@media (max-width: 599px) {
+  [data-game='ARROWS'] .arrow-lane { --fit: calc((100dvh - 445px) / 8); }
+  .game-room[data-game='ARROWS'] .live-ranks { display: none; }
+}
+
 /* 땅따먹기: 칸은 땅 주인 색(m0~m5의 color)을 옅게. 위의 SVG가 꼭짓점 좌표로 선과 사람을 그린다. 먹은 칸은 key가 바뀌어 살짝 튄다 */
 [data-game='TERRITORY'] { --game: #047857; }
 .land-area { position: relative; width: min(100%, 760px); margin: 10px auto 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.land-board { position: relative; width: 100%; padding: 10px; border-radius: 0; background: #f3f4f6; touch-action: none; user-select: none; }
+.land-board { position: relative; width: min(100%, max(320px, (100vh - 255px) * 1.5 + 20px)); padding: 10px; border-radius: 0; background: #f3f4f6; touch-action: none; user-select: none; }
 .land-grid { display: grid; grid-template-columns: repeat(30, 1fr); aspect-ratio: 30 / 20; background: #fff;
   background-image: linear-gradient(#eef0f3 1px, transparent 1px), linear-gradient(90deg, #eef0f3 1px, transparent 1px); background-size: calc(100% / 30) calc(100% / 20); }
 .land-grid span.own { background: color-mix(in srgb, currentColor 50%, #fff); animation: claim .3s ease-out; }
@@ -969,7 +988,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 /* 3~4명: 안내를 맨 위 한 줄로, 자리들은 그 아래 가운데 정렬 */
 .alkkagi-status.many { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 6px; }
 .alkkagi-status.many strong { order: -1; flex-basis: 100%; }
-.alkkagi-board { width: 100%; display: block; shape-rendering: crispEdges; touch-action: none; user-select: none; }
+.alkkagi-board { width: min(100%, max(300px, 100vh - 285px)); margin: 0 auto; display: block; shape-rendering: crispEdges; touch-action: none; user-select: none; }
 .alkkagi-board .stone.mine { cursor: grab; }
 .alkkagi-board.pulling, .alkkagi-board.pulling .stone { cursor: grabbing; }
 .alkkagi-board .cursor text { font-size: 26px; font-weight: 700; paint-order: stroke; stroke: #fff; stroke-width: 5px; }
@@ -1088,10 +1107,11 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .dice-hold:enabled { cursor: grab; pointer-events: auto; }
 .dice-hold:enabled:active { cursor: grabbing; }
 .dice-label { display: inline-block; padding: 12px 18px; border-radius: 0; background: #191f28; color: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; }
-.die, .die.pick:enabled:hover { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; padding: 0; background: none; filter: none; will-change: transform; }
+.die, .die:disabled, .die.pick:enabled:hover { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; padding: 0; background: none; filter: none; will-change: transform; }
 .die > * { pointer-events: none; }
-.die.pick { pointer-events: auto; cursor: pointer; touch-action: manipulation; }
-.die.pick:hover .face { background: #ffd84d; }
+.die.pick { pointer-events: auto; cursor: pointer; touch-action: none; /* 조금 밀려도 스크롤로 넘어가지 않게 */ }
+.die.pick:hover .face { background: #fff3bf; }
+.die.pick .face { transition: background-color .15s; }
 .die-shadow { position: absolute; inset: 0; background: #191f28; }
 .cube { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
 .face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); place-items: center; padding: 7px; border: 4px solid var(--ink); background: #fff; backface-visibility: hidden; }
@@ -1113,8 +1133,8 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 
 /* 야추 */
 [data-game='YACHT'] { --game: #0b7285; }
-.yacht { position: relative; width: min(100%, 820px); margin: 10px auto 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 14px; }
-.yacht-table { position: relative; flex: 1 1 320px; max-width: 460px; min-width: 0; min-height: 470px; display: flex; flex-direction: column; align-items: center; padding: 12px; border-radius: 0; background: #0b7285; background: radial-gradient(circle at 50% 35%, #1098ad, #0b7285 70%); box-shadow: inset 0 0 0 6px #095c6b; }
+.yacht { position: relative; user-select: none; -webkit-user-select: none; /* 버튼을 빗나가 끌어도 글자가 선택되지 않게 */ width: min(100%, 820px); margin: 10px auto 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: stretch; gap: 14px; }
+.yacht-table { position: relative; overflow: clip; overflow-clip-margin: 12px; /* 주사위가 판 밖에 자국을 남기지 않게. 모서리가 살짝 나가는 것까지만 */ flex: 1 1 320px; max-width: 460px; min-width: 0; min-height: 470px; display: flex; flex-direction: column; align-items: center; padding: 12px; border-radius: 0; background: #0b7285; background: radial-gradient(circle at 50% 35%, #1098ad, #0b7285 70%); box-shadow: inset 0 0 0 6px #095c6b; }
 /* 빼두는 칸. 주사위마다 자기 자리 */
 .yacht-tray { align-self: stretch; margin: 0 4px; height: 72px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; justify-items: center; border-radius: 0; background: #0003; }
 .yacht-tray i { width: 56px; height: 56px; border: 2px dashed #ffffff80; }
@@ -1143,7 +1163,17 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .yacht-card td button { width: 100%; height: 27px; padding: 0; border-radius: 0; background: transparent; color: #868e96; font-size: 14px; font-weight: 500; box-shadow: inset 0 0 0 1px #ced4da; }
 .yacht-card td button.good { background: #fff; color: var(--game); font-weight: 800; box-shadow: inset 0 0 0 2px var(--game); }
 .yacht-card td button:enabled:hover { background: var(--game); color: #fff; filter: none; }
-@media (max-width: 480px) { .yacht-table { min-height: 400px; } .yacht-card tr > th:first-child { width: 112px; font-size: 13px; } }
+/* 좁으면 주사위 판이 위에 붙어 있고 점수표가 그 아래로 스크롤된다. 한 번 내리면 둘 다 한 화면에 보인다 */
+@media (max-width: 599px) {
+  .yacht-table { flex-basis: 100%; max-width: none; min-height: 290px; position: sticky; top: 0; z-index: 8; }
+  .yacht-area { min-height: 150px; }
+  .yacht-table .dice { height: 92px; }
+  .yacht { row-gap: 6px; }
+  .yacht-card { flex-basis: 100%; max-width: none; }
+  .yacht-card th, .yacht-card td { height: 26px; }
+  .yacht-card td button { height: 24px; }
+  .yacht-card tr > th:first-child { width: 112px; font-size: 13px; }
+}
 @media (prefers-reduced-motion: reduce) { .yacht-hand, .yacht-card td.just { animation: none; } }
 
 /* 눈싸움: 판 안쪽만 레트로 도트 느낌. 글꼴은 index.html에서 불러온다 */
@@ -1162,7 +1192,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .snowball-hp .cells .on { background: var(--seat); }
 .snowball-hp:last-child .who, .snowball-hp:last-child .cells { flex-direction: row-reverse; } /* 가운데에서 바깥으로 준다 */
 .snowball-hp:last-child .who { text-align: right; }
-.snowball-board { width: 100%; display: block; border: 4px solid #191f28; background: #bfe3f5; shape-rendering: crispEdges; touch-action: none; user-select: none; -webkit-user-select: none; }
+.snowball-board { width: min(100%, max(320px, (100vh - 355px) * 1000 / 560)); margin: 0 auto; display: block; border: 4px solid #191f28; background: #bfe3f5; shape-rendering: crispEdges; touch-action: none; user-select: none; -webkit-user-select: none; }
 .snowball-board.ready { cursor: grab; }
 .snowball-board.ready:active { cursor: grabbing; }
 .snowball-board .snowball-damage { font: 34px 'Press Start 2P', monospace; fill: #c92a52; paint-order: stroke; stroke: #fff; stroke-width: 10px; }

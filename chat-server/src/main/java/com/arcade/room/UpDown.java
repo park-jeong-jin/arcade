@@ -17,6 +17,11 @@ class UpDown extends GuessGame {
     }
 
     @Override
+    int anyGuess() {
+        return ThreadLocalRandom.current().nextInt(1, MAX + 1);
+    }
+
+    @Override
     String judge(String guess, String secret) {
         int g = Integer.parseInt(guess);
         if (g < 1 || g > MAX) {

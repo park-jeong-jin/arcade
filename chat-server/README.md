@@ -13,6 +13,7 @@ mvn spring-boot:run
 config/WebSocketConfig.java          엔드포인트(/ws)와 브로커 경로 설정
 chat/ChatController.java             /app/chat.join, /app/chat.send, /app/chat.rename 처리 -> /topic/public 으로 브로드캐스트
 chat/Nicknames.java                  랜덤 닉네임 배정, 중복 검사
+chat/ChatLog.java                    최근 메시지 50개 (전체 채팅과 방마다 하나)
 chat/WebSocketEventListener.java     연결/끊김 감지, 끊기면 퇴장 메시지 전송
 room/RoomController.java             /app/room.* 처리, 방 목록과 방 상태 전송
 room/Room.java                       방 하나 (자리, 방장, 관전자, 준비·예약, 게임 시작/기권)
@@ -41,6 +42,8 @@ chat/ChatMessage.java                메시지 형식 (type, sender, content, ti
 | 클라이언트 → 서버 | `/app/room.start`, `/app/room.leave` | 시작(방장만, 이어서 하면 흑백 교대), 나가기 |
 | 클라이언트 → 서버 | `/app/room.chat` | `{ "type":"CHAT", "content":"내용" }` 같은 방 사람에게만 |
 | 서버 → 본인 | `/user/queue/room-chat` | 내가 있는 방의 CHAT / NOTICE(참가, 퇴장, 결과 등 알림) 메시지 |
+| 서버 → 본인 | `/app/chat.history` 구독 | 최근 전체 채팅 배열 (구독할 때 한 번) |
+| 서버 → 본인 | `/user/queue/room-history` | 방에 다시 연결했을 때 최근 게임방 채팅 배열 |
 | 서버 → 본인 | `/user/queue/room` | 내가 있는 방의 전체 상태. 나가면 `null` |
 | 서버 → 전체 | `/topic/rooms` | 방 목록. 바뀔 때마다 전체 전송 |
 | 서버 → 본인 | `/user/queue/joined` | 입장 완료. `sender`가 배정된 닉네임 |

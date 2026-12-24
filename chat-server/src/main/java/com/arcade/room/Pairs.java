@@ -88,12 +88,6 @@ class Pairs extends ScoreGame {
         } while (open.size() == 1);
     }
 
-    /** 한 명만 남으면 끝난다 */
-    @Override
-    boolean done() {
-        return Game.left(out).size() < 2;
-    }
-
     @Override
     public void resign(int player) {
         super.resign(player);

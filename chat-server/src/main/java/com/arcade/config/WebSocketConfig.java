@@ -31,8 +31,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     /** 클라이언트가 구독할 수 있는 경로. 와일드카드나 남의 /queue/...-user<세션> 구독을 막는다 */
     private static final Set<String> SUBSCRIBABLE = Set.of(
             "/topic/public", "/topic/users", "/topic/rooms",
-            "/user/queue/errors", "/user/queue/joined", "/user/queue/renamed",
-            "/user/queue/room", "/user/queue/room-chat", "/user/queue/room-draw", "/user/queue/room-pointer", "/user/queue/invite");
+            "/user/queue/errors", "/user/queue/joined", "/user/queue/renamed", "/app/chat.history",
+            "/user/queue/room", "/user/queue/room-chat", "/user/queue/room-history", "/user/queue/room-draw", "/user/queue/room-pointer", "/user/queue/invite");
 
     private final TaskScheduler heartbeatScheduler;
 
@@ -46,7 +46,7 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         // 한 클라이언트가 보낸 순서대로 처리 (접속자 목록 구독 -> 입장 순서가 뒤집히면 목록을 놓친다)
         registry.setPreserveReceiveOrder(true);
         registry.addEndpoint("/ws")
-                // 개발용: React 개발 서버(5173) 허용. 운영에서는 실제 도메인만 넣으세요.
+                // 개발용: React 개발 서버(5173) 허용. 배포하면 화면과 주소가 같아서 따로 넣지 않아도 된다
                 .setAllowedOriginPatterns("http://localhost:*");
     }
 

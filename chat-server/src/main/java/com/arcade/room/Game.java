@@ -2,6 +2,7 @@ package com.arcade.room;
 
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 
 /** 돌아가며 두는 게임 한 판. 자리 0이 먼저 둔다. 판 게임의 칸 번호는 y * 판크기 + x */
@@ -16,9 +17,18 @@ interface Game {
         return true;
     }
 
-    /** 제한시간을 넘겼다. 보통은 기권이지만, 그림 맞히기는 다음 라운드로 넘어간다 */
+    /** 제한시간을 넘겼다. 지게 하지 않고 대신 둔다. 기본은 둘 수 있는 빈칸 아무 데나 */
     default void timeOut() {
-        resign(turn());
+        int[] board = board();
+        place(turn(), any(legal().isEmpty()
+                ? IntStream.range(0, board.length).filter(c -> board[c] == 0 && !forbidden().containsKey(c))
+                : legal().stream().mapToInt(c -> c)));
+    }
+
+    /** 이 중 아무거나 하나 */
+    static int any(IntStream choices) {
+        int[] all = choices.toArray();
+        return all[ThreadLocalRandom.current().nextInt(all.length)];
     }
 
     boolean playing();
@@ -26,7 +36,7 @@ interface Game {
     /** 이긴 자리. 진행 중이거나 무승부면 null */
     Integer winner();
 
-    /** 지금 둘 자리. 오셀로는 상대가 둘 곳이 없으면 같은 사람이 이어서 둔다 */
+    /** 지금 둘 자리. 리버시는 상대가 둘 곳이 없으면 같은 사람이 이어서 둔다 */
     int turn();
 
     default List<Integer> moves() {
@@ -61,7 +71,7 @@ interface Game {
         return null;
     }
 
-    /** 지금 둘 수 있는 칸. 미리 보여줄 필요가 있는 게임(오셀로)만 채운다 */
+    /** 지금 둘 수 있는 칸. 미리 보여줄 필요가 있는 게임(리버시)만 채운다 */
     default List<Integer> legal() {
         return List.of();
     }
@@ -71,7 +81,7 @@ interface Game {
         return List.of();
     }
 
-    /** 게임이 라운드마다 직접 정하는 마감 시각(반응속도, 도토리 찾기, 롤 퀴즈, 색 맞추기, 틀린 카드를 보여주는 짝 맞추기). 0이면 Room이 규칙의 제한시간으로 잰다 */
+    /** 게임이 라운드마다 직접 정하는 마감 시각(반응속도, 도토리 찾기, 롤 퀴즈, 색 맞추기, 틀린 카드를 보여주는 짝 맞추기, 대신 굴린 눈을 보여주는 야추). 0이면 Room이 규칙의 제한시간으로 잰다 */
     default long deadline() {
         return 0;
     }

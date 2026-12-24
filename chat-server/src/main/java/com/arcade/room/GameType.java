@@ -7,7 +7,7 @@ import java.util.stream.IntStream;
 public enum GameType {
     OMOK("오목", 2, "흑", "백"),
     TICTACTOE("틱택토", 2, "O", "X"),
-    OTHELLO("오셀로", 2, "흑", "백"),
+    OTHELLO("리버시", 2, "흑", "백"),
     DOTS("도트 앤 박스", 2, "파랑", "빨강"),
     BASEBALL("숫자야구", 1, 4),
     UPDOWN("업다운", 1, 4),
@@ -23,7 +23,7 @@ public enum GameType {
     SHELL("도토리 찾기", 1, 6),
     ALKKAGI("알까기", 2, "흑", "백", "초록", "보라"),
     TOWER("탑 쌓기", 1, 6),
-    PLANETS("수박게임", 1, 6),
+    PLANETS("공 합치기", 1, 6),
     SNAKES("뱀 사다리", 2, 6),
     YACHT("야추", 1, 4),
     SNOWBALL("눈싸움", 2, "파랑", "빨강"),

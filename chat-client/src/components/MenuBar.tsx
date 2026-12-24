@@ -1,4 +1,5 @@
 import { useRef } from 'react';
+import { SOUND_KEY, beep } from '../hooks/useAlert';
 import type { Status } from '../hooks/useChat';
 
 const STATUS_LABEL: Record<Status, string> = {
@@ -54,6 +55,13 @@ export default function MenuBar({ username, status, onRename }: Props) {
             <button type="submit" className="primary" disabled={disabled}>변경</button>
             <button type="button" className="plain" onClick={() => dialogRef.current!.close()}>닫기</button>
           </div>
+          <label className="sound">
+            <input type="checkbox" defaultChecked={localStorage.getItem(SOUND_KEY) !== 'off'} onChange={(e) => {
+              localStorage.setItem(SOUND_KEY, e.target.checked ? 'on' : 'off');
+              if (e.target.checked) beep();
+            }} />
+            다른 창을 볼 때 내 차례를 소리로 알리기
+          </label>
         </form>
       </dialog>
     </header>

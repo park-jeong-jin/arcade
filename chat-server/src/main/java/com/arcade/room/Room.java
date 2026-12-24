@@ -1,5 +1,7 @@
 package com.arcade.room;
 
+import com.arcade.chat.ChatLog;
+
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -66,13 +68,13 @@ class Room {
     /**
      * 방 안의 사람에게 보내는 전체 상태. players는 자리마다 앉은 사람의 닉네임(빈자리 null), seatNames는 자리 이름,
      * host와 winner는 닉네임, me는 내 자리(-1 관전). movers는 추측 게임에서 각 수를 둔 자리.
-     * board는 칸마다 0 빈칸 1 흑 2 백, turn은 지금 둘 자리, legal은 둘 수 있는 칸(오셀로만).
+     * board는 칸마다 0 빈칸 1 흑 2 백, turn은 지금 둘 자리, legal은 둘 수 있는 칸(리버시만).
      * results와 answer는 숫자야구의 판정과 끝난 뒤의 정답.
      * prompt, scores, strokes는 그림 맞히기의 제시어(그리는 사람만 단어, 나머지는 글자 수), 점수, 이번 라운드 그림.
      * 타자·암산 대결은 prompt가 이번 문장(단어 안 글자 사이에 Typing.HIDDEN), scores가 점수(목표 점수는 rules.rounds), answer가 지난 라운드 문장, turn이 -1.
      * 빙고는 board가 내 판(자리마다 다르고 관전자는 빈 배열), scores가 완성한 줄 수, ready가 준비 단계의 준비 여부.
      * table은 원카드 판(자리마다 자기 손패만 보인다). reaction은 반응속도의 이번 라운드 표적,
-     * lines는 땅따먹기에서 자리마다 긋는 중인 선(꼭짓점들). cups는 도토리 찾기의 이번 라운드(섞는 순서와 지난 라운드 정답). alkkagi는 알까기 판(돌과 방금 튕긴 수의 움직임). towers는 탑 쌓기에서 자리마다 쌓은 층. jars는 수박게임에서 자리마다 통. snowball은 눈싸움 판(체력, 바람, 방금 던진 궤적). 반응속도는 movers·results가 라운드마다 맞힌 자리와 반응 시간(ms)이고 scores가 점수.
+     * lines는 땅따먹기에서 자리마다 긋는 중인 선(꼭짓점들). cups는 도토리 찾기의 이번 라운드(섞는 순서와 지난 라운드 정답). alkkagi는 알까기 판(돌과 방금 튕긴 수의 움직임). towers는 탑 쌓기에서 자리마다 쌓은 층. jars는 공 합치기에서 자리마다 통. snowball은 눈싸움 판(체력, 바람, 방금 던진 궤적). 반응속도는 movers·results가 라운드마다 맞힌 자리와 반응 시간(ms)이고 scores가 점수.
      * quiz는 롤 퀴즈의 이번 문제(틀린 횟수는 본인 것만).
      * mix는 색 맞추기의 이번 라운드(남의 배합은 공개할 때만).
      * medley는 랜덤 게임의 점수와 다음 게임. 랜덤 게임이면 game과 rules는 지금 하는(막 끝난) 게임의 것이고, playing은 판 사이에 쉬는 동안 false다.
@@ -92,6 +94,7 @@ class Room {
                 List<String> reserved, boolean booked, boolean resigned, Streak streak) {}
 
     final long id;
+    final ChatLog chat = new ChatLog(); // 최근 게임방 채팅. 다시 연결한 사람에게 보내 준다
     private String title;
     private GameType game;
     private String[] seats;                                          // 세션 id. 빈자리는 null
@@ -273,7 +276,7 @@ class Room {
 
     void jar(String session, List<Integer> items, int score, boolean over) {
         if (!(match instanceof Planets pl)) {
-            throw new IllegalArgumentException("수박게임이 아닙니다.");
+            throw new IllegalArgumentException("공 합치기가 아닙니다.");
         }
         int seat = playerSeat(session);
         pl.report(seat, items, score, over);
@@ -297,7 +300,7 @@ class Room {
         return match instanceof Alkkagi a && a.realtime() && match.playing() ? a : null;
     }
 
-    /** 시간 안에 두지 못했다. 보통은 기권이고, 그림 맞히기는 다음 라운드로 넘어간다. 랜덤 게임에서 쉬는 중이었으면 다음 판을 시작한다 */
+    /** 시간 안에 두지 못했다. 보통은 대신 두고, 그림 맞히기는 다음 라운드로 넘어간다. 랜덤 게임에서 쉬는 중이었으면 다음 판을 시작한다 */
     void timeOut() {
         if (resting()) {
             List<String> seated = seated();
@@ -639,6 +642,11 @@ class Room {
         return match.turn() < 0 || !match.playing() ? null : names.get(seats[match.turn()]);
     }
 
+    /** 야추에서 시간을 넘기면 주사위부터 굴릴 차례인지 */
+    boolean unrolled() {
+        return match instanceof Yacht y && y.unrolled();
+    }
+
     String nameOf(String session) {
         return names.get(session);
     }
@@ -703,7 +711,7 @@ class Room {
         GameType game = shown();
         Rules rules = shownRules();
         if (match.deadline() != 0) {
-            // 반응속도·도토리 찾기·롤 퀴즈·색 맞추기는 라운드마다, 짝 맞추기는 틀린 카드를 보여줄 때 게임이 마감을 정한다
+            // 반응속도·도토리 찾기·롤 퀴즈·색 맞추기는 라운드마다, 짝 맞추기는 틀린 카드를, 야추는 대신 굴린 눈을 보여줄 때 게임이 마감을 정한다
             deadline = match.playing() ? match.deadline() : 0;
             return;
         }

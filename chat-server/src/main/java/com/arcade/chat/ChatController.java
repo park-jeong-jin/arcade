@@ -3,6 +3,7 @@ package com.arcade.chat;
 import com.arcade.chat.ChatMessage.MessageType;
 import com.arcade.room.RoomController;
 
+import java.util.List;
 import java.util.Map;
 
 import org.slf4j.Logger;
@@ -13,6 +14,7 @@ import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.SimpMessageSendingOperations;
 import org.springframework.messaging.simp.annotation.SendToUser;
+import org.springframework.messaging.simp.annotation.SubscribeMapping;
 import org.springframework.stereotype.Controller;
 
 @Controller
@@ -23,6 +25,7 @@ public class ChatController {
     private final Nicknames nicknames;
     private final SimpMessageSendingOperations messagingTemplate;
     private final RoomController rooms;
+    private final ChatLog recent = new ChatLog();
 
     public ChatController(Nicknames nicknames, SimpMessageSendingOperations messagingTemplate,
                           RoomController rooms) {
@@ -35,10 +38,18 @@ public class ChatController {
     @MessageMapping("/chat.send")
     @SendTo("/topic/public")
     public ChatMessage send(@Payload ChatMessage message, SimpMessageHeaderAccessor accessor) {
-        return ChatMessage.of(MessageType.CHAT, Nicknames.current(accessor), ChatMessage.content(message.content()));
+        ChatMessage chat = ChatMessage.of(MessageType.CHAT, Nicknames.current(accessor), ChatMessage.content(message.content()));
+        recent.add(chat);
+        return chat;
     }
 
     // join/rename/leave는 한 세션에서 동시에 처리될 수 있어(변경 직후 창 닫기 등) synchronized로 닉네임이 새지 않게 한다
+
+    /** 지난 전체 채팅. 클라이언트가 이 경로를 구독하면 한 번 보내 준다 */
+    @SubscribeMapping("/chat.history")
+    public List<ChatMessage> history() {
+        return recent.list();
+    }
 
     /** 입장: sender는 희망 닉네임(없어도 됨). 배정된 닉네임은 응답의 sender로 알려준다 */
     @MessageMapping("/chat.join")

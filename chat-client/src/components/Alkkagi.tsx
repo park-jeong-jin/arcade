@@ -165,7 +165,7 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
     : together ? (anim ? '' : me < 0 ? '수를 정하는 중' : locked ? '정했어요 · 다른 사람을 기다리는 중…'
       : `몰래 한 수를 정하세요${othersLocked ? ` · ${n === 2 ? '상대는' : `${othersLocked}명`} 정했어요` : ''}`)
     : realtime ? (cooling ? '장전 중…' : me >= 0 ? '아무 때나 내 돌을 당겼다 놓으세요' : '실시간 대결 중')
-    : anim ? '' : canMove ? '내 차례예요 · 내 돌을 당겼다 놓으세요' : `${names[room.turn] ?? ''}님 차례`;
+    : anim ? '' : canMove ? '내 돌을 당겼다 놓으세요' : `${names[room.turn] ?? ''}님 차례`;
 
   return (
     <div className={room.playing ? 'alkkagi' : 'alkkagi idle'}>

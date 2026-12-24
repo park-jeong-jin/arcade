@@ -149,7 +149,7 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
       )}
       {turnTimed(game, rules) && (
         <Choice label="제한시간" value={rules.turnSeconds} onPick={(turnSeconds) => set({ turnSeconds })}
-          note={game === 'ALKKAGI' && rules.alkkagiMode === 2 ? '한 라운드에 수를 정하는 시간이에요. 넘기면 그 라운드는 쉬어요' : '내 차례마다 쓸 수 있는 시간이에요'}
+          note={game === 'ALKKAGI' && rules.alkkagiMode === 2 ? '한 라운드에 수를 정하는 시간이에요. 넘기면 그 라운드는 쉬어요' : '내 차례마다 쓸 수 있는 시간이에요. 넘기면 자동으로 진행돼요'}
           options={withCurrent([0, 15, 30, 60], rules.turnSeconds).map((n) => [n, n === 0 ? '없음' : `${n}초`])} />
       )}
       {game === 'BINGO' && (

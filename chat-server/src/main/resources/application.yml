@@ -1,5 +1,6 @@
 server:
-  port: 8080
+  port: ${PORT:8080}   # 배포한 곳에서 정해 주는 포트
+  forward-headers-strategy: framework   # HTTPS를 앞단(Render 등)이 풀어 줘도 원래 주소를 알아서, 같은 주소에서 온 웹소켓을 허용한다
 
 spring:
   threads:

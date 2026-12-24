@@ -115,12 +115,6 @@ class Drawing extends ScoreGame {
         endRound(-1, Game.next(drawer, out));
     }
 
-    /** 두 명 미만이 남으면 끝난다 */
-    @Override
-    boolean done() {
-        return Game.left(out).size() < 2;
-    }
-
     @Override
     public void resign(int player) {
         super.resign(player);

@@ -50,10 +50,10 @@ class Tower extends ScoreGame {
         f.add(to - from);
     }
 
-    /** 모두 빗나갔거나 나갔다 */
+    /** 한 명만 남았거나 모두 빗나갔다 */
     @Override
     boolean done() {
-        return Game.left(out).stream().allMatch(p -> fell[p]);
+        return super.done() || Game.left(out).stream().allMatch(p -> fell[p]);
     }
 
     List<Stack> stacks() {

@@ -11,11 +11,14 @@ import java.util.stream.Stream;
  * 야추. 차례마다 주사위 5개를 최대 3번 굴리고(빼둔 것은 그대로) 점수표 12칸 중 빈칸 하나에 적는다. 모두 다 채우면 총점으로 승자.
  * 수(cell): 0~31은 굴리기(비트마다 빼둘 주사위), RECORD + 칸 번호는 적기.
  * 칸: 0~5는 1~6의 합, 6 초이스, 7 포카드, 8 풀하우스, 9 스몰 스트레이트, 10 라지 스트레이트, 11 야추. 위쪽 여섯 칸 합이 63 이상이면 +35.
- * 눈은 서버가 정한다. 제한시간을 넘기면(한 번도 안 굴렸으면 굴려서) 점수가 가장 높은 빈칸에 적는다. 혼자서도 한다
+ * 눈은 서버가 정한다. 제한시간을 넘기면 점수가 가장 높은 빈칸에 적는다.
+ * 한 번도 안 굴렸으면 먼저 대신 굴려 SHOW_MS 동안 보여준다(그사이 돌아오면 이어서 할 수 있다). 혼자서도 한다
  */
 class Yacht extends ScoreGame {
 
     static final int DICE = 5, ROLLS = 3, CATEGORIES = 12, RECORD = 100, BONUS_AT = 63, BONUS = 35;
+    /** 대신 굴린 눈을 보여주는 시간. 화면에서 구르는 1.4초를 포함한다 */
+    static final int SHOW_MS = 4_000;
 
     private final int[] dice = new int[DICE];
     private final int[][] card; // 자리마다 12칸. 빈칸은 -1
@@ -23,6 +26,7 @@ class Yacht extends ScoreGame {
     private final List<Integer> moves = new ArrayList<>();
     private final List<Integer> movers = new ArrayList<>();
     private int rolls, kept, turn;
+    private long until; // 대신 굴린 눈을 다 보여주고 적을 시각. 보여주는 중이 아니면 0
 
     Yacht(int players) {
         this(players, new Random());
@@ -73,6 +77,7 @@ class Yacht extends ScoreGame {
         if (keep == (1 << DICE) - 1) throw new IllegalArgumentException("굴릴 주사위가 없어요.");
         for (int i = 0; i < DICE; i++) if ((keep >> i & 1) == 0) dice[i] = 1 + random.nextInt(6);
         kept = keep;
+        until = 0;
         rolls++;
         moves.add(keep);
         movers.add(turn);
@@ -90,6 +95,7 @@ class Yacht extends ScoreGame {
     /** 아직 칸이 남은 다음 사람에게. 아무도 없으면 끝 */
     private void nextTurn() {
         rolls = kept = 0;
+        until = 0;
         for (int k = 1; k <= card.length; k++) {
             int p = (turn + k) % card.length;
             if (!out[p] && Arrays.stream(card[p]).anyMatch(s -> s < 0)) {
@@ -102,7 +108,11 @@ class Yacht extends ScoreGame {
 
     @Override
     public void timeOut() {
-        if (rolls == 0) roll(0);
+        if (rolls == 0) {
+            roll(0);
+            until = System.currentTimeMillis() + SHOW_MS;
+            return;
+        }
         int best = -1;
         for (int c = 0; c < CATEGORIES; c++) {
             if (card[turn][c] < 0 && (best < 0 || score(c, dice) > score(best, dice))) best = c;
@@ -110,10 +120,15 @@ class Yacht extends ScoreGame {
         record(best);
     }
 
-    /** 한 명만 남거나 혼자 하다 나가면 끝난다 */
+    /** 대신 굴린 눈을 보여주는 동안만 직접 정한다. 그 밖에는 규칙의 제한시간을 쓴다 */
     @Override
-    boolean done() {
-        return Game.left(out).size() < 2;
+    public long deadline() {
+        return until;
+    }
+
+    /** 아직 한 번도 안 굴렸는지. 시간을 넘긴 알림 문구를 고르는 데 쓴다 */
+    boolean unrolled() {
+        return rolls == 0;
     }
 
     @Override

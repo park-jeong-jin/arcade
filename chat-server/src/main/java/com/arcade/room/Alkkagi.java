@@ -6,6 +6,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Random;
 import java.util.function.LongSupplier;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -200,10 +201,17 @@ class Alkkagi implements Game {
         checkEnd();
     }
 
+    /** 턴제는 아무 돌이나 골라 아무 상대 돌 쪽으로 대신 튕긴다 */
     @Override
     public void timeOut() {
-        if (mode == TOGETHER) fire();
-        else resign(turn);
+        if (mode == TOGETHER) {
+            fire();
+            return;
+        }
+        int from = Game.any(IntStream.range(0, x.length).filter(i -> alive[i] && owner(i) == turn));
+        int to = Game.any(IntStream.range(0, x.length).filter(i -> alive[i] && owner(i) != turn));
+        double dx = x[from] - x[to], dy = y[from] - y[to], pull = MAX_PULL * 0.6 / Math.hypot(dx, dy);
+        shoot(turn, from, dx * pull, dy * pull);
     }
 
     /** 동시 모드의 라운드 마감. 그 밖에는 Room이 한 수 제한시간으로 잰다 */

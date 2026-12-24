@@ -44,6 +44,8 @@ export default function LolQuiz({ room, quiz: q, canPlay, onType, children }: {
       <p key={`${q.round}-${q.misses}`} className={missed ? 'quiz-note miss' : 'quiz-note'} role="status">
         {missed ? '틀렸어요' : q.answer === null ? null : q.solver < 0 ? '아무도 못 맞혔어요' : `${room.players[q.solver] ?? '(나감)'} +1점`}
       </p>
+      {/* 라이엇 팬 프로젝트 정책(Legal Jibber Jabber)이 요구하는 고지 */}
+      <small className="quiz-legal" lang="en">This quiz was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.</small>
       {children}
     </div>
   );

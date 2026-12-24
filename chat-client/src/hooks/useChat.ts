@@ -34,7 +34,7 @@ export interface ChatMessage {
 export const GAMES = {
   OMOK: { label: "오목", players: "2명", desc: "가로·세로·대각선으로 돌 5개를 먼저 이으면 승리" },
   TICTACTOE: { label: "틱택토", players: "2명", desc: "3x3 판에서 먼저 한 줄을 만들면 승리. 무한 모드도 있어요" },
-  OTHELLO: { label: "오셀로", players: "2명", desc: "상대 돌을 사이에 끼워 뒤집고, 끝날 때 돌이 많으면 승리" },
+  OTHELLO: { label: "리버시", players: "2명", desc: "상대 돌을 사이에 끼워 뒤집고, 끝날 때 돌이 많으면 승리" },
   DOTS: { label: "도트 앤 박스", players: "2명", desc: "선을 그어 상자를 닫으면 내 것, 닫으면 한 번 더" },
   BASEBALL: { label: "숫자야구", players: "1~4명", desc: "스트라이크·볼 힌트로 숨은 숫자를 먼저 맞히기" },
   UPDOWN: { label: "업다운", players: "1~4명", desc: "UP·DOWN 힌트로 1~100 중 숨은 숫자를 먼저 맞히기" },
@@ -49,7 +49,7 @@ export const GAMES = {
   TERRITORY: { label: "땅따먹기", players: "2~6명", desc: "선을 그어 한 바퀴를 완성하면 그 안이 내 땅(판 테두리도 선을 그어야 해요). 남의 땅도 먹고, 남의 선을 밟으면 그 선은 지워져요" },
   ALKKAGI: { label: "알까기", players: "2~4명", desc: "내 돌을 당겼다 놓아 튕겨서 남의 돌을 판 밖으로. 3명이면 육각형, 4명이면 팔각형 판. 턴제·라운드·실시간 모드가 있어요" },
   TOWER: { label: "탑 쌓기", players: "1~6명", desc: "움직이는 층을 타이밍 맞춰 멈춰 쌓기. 넘친 만큼 잘려 떨어지고, 완전히 빗나가면 끝" },
-  PLANETS: { label: "수박게임", players: "1~6명", desc: "같은 색 공끼리 닿으면 다음 색으로 합쳐져요. 작은 빨강에서 커다란 보라까지, 통이 넘치기 전에 크게 키울수록 높은 점수" },
+  PLANETS: { label: "공 합치기", players: "1~6명", desc: "같은 색 공끼리 닿으면 다음 색으로 합쳐져요. 작은 빨강에서 커다란 보라까지, 통이 넘치기 전에 크게 키울수록 높은 점수" },
   SNAKES: { label: "뱀 사다리", players: "2~6명", desc: "주사위를 꾹 눌러 흔들고 놓아서 던져요. 사다리는 타고 오르고 뱀은 미끄러져요. 64칸에 딱 맞게 먼저 닿으면 승리" },
   YACHT: { label: "야추", players: "1~4명", desc: "주사위 5개를 최대 3번 굴려 점수표 12칸을 채워요. 남길 주사위는 빼두고 나머지만 다시 던지기. 총점이 높으면 승리" },
   SNOWBALL: { label: "눈싸움", players: "2명", desc: "언덕 너머로 번갈아 눈덩이를 던져 상대 체력을 다 깎으면 승리. 머리 40, 몸통 25, 밑동 15. 바람이 차례마다 바뀌어요" },
@@ -275,9 +275,9 @@ export interface RoomState {
   moves: number[];
   /** 칸마다 0 빈칸, 1 흑(O), 2 백(X) */
   board: number[];
-  /** 지금 둘 자리. 오셀로는 상대가 둘 곳이 없으면 같은 사람이 이어서 둔다 */
+  /** 지금 둘 자리. 리버시는 상대가 둘 곳이 없으면 같은 사람이 이어서 둔다 */
   turn: number;
-  /** 지금 둘 수 있는 칸. 오셀로만 채운다 */
+  /** 지금 둘 수 있는 칸. 리버시만 채운다 */
   legal: number[];
   /** 추측 게임: moves와 같은 순서로, 추측한 자리 */
   movers: number[];
@@ -304,7 +304,7 @@ export interface RoomState {
   alkkagi: AlkkagiTable | null;
   /** 탑 쌓기: 자리마다 쌓은 층(0층 바닥부터 [왼쪽 끝, 폭, ...], 폭 1000 기준)과 빗나가서 끝났는지 */
   towers: { floors: number[]; fell: boolean }[];
-  /** 수박게임: 자리마다 통. items는 [종류, x, y, ...] */
+  /** 공 합치기: 자리마다 통. items는 [종류, x, y, ...] */
   jars: { items: number[]; score: number; over: boolean }[];
   /** 눈싸움 판. 눈싸움이 아니면 null */
   snowball: SnowballTable | null;
@@ -335,7 +335,7 @@ export interface RoomState {
   /** 방장의 닉네임. 관전 중일 수도 있다 */
   host: string;
   isHost: boolean;
-  /** 이긴 돌들. 기권이나 시간 초과로 끝났으면 비어 있다 */
+  /** 이긴 돌들. 기권으로 끝났으면 비어 있다 */
   winLine: number[];
   /** 연결이 끊겨 기다리는 중인 사람의 닉네임 */
   offline: string[];
@@ -385,6 +385,14 @@ export function useChat() {
     });
     const addMessage = (msg: ChatMessage) => setMessages((prev) => [...prev, withMine(msg)].slice(-MAX_MESSAGES));
 
+    /** 서버가 보내 준 최근 메시지 중 화면에 없는 것만 시간 순서에 맞게 끼워 넣는다 */
+    const merge = (history: ChatMessage[]) => (prev: ChatMessage[]) => {
+      const missed = history.filter((m) => !prev.some((p) => p.timestamp === m.timestamp && p.sender === m.sender && p.content === m.content));
+      // 새로고침 직후에는 잠깐 다른 닉네임일 수 있어서 쓰려는 닉네임도 내 것으로 본다
+      const mine = (m: ChatMessage) => ({ ...m, mine: m.type === "CHAT" && (m.sender === nameRef.current || m.sender === wantedRef.current) });
+      return [...missed.map(mine), ...prev].sort((a, b) => a.timestamp - b.timestamp).slice(-MAX_MESSAGES);
+    };
+
     const changeRoom = (next: RoomState | null) => {
       setRoom(next);
       if (next) {
@@ -419,16 +427,9 @@ export function useChat() {
         client.subscribe("/user/queue/joined", (frame) => {
           const msg: ChatMessage = JSON.parse(frame.body);
           client.subscribe("/topic/public", (f) => addMessage(JSON.parse(f.body)));
-          // 이미 배정된 닉네임이 있으면 재연결된 것
-          if (nameRef.current) {
-            addMessage({
-              ...msg,
-              type: "NOTICE",
-              content: "··· 연결이 끊긴 동안의 메시지는 표시되지 않아요 ···",
-            });
-          }
           changeName(msg.sender);
           wantedRef.current ||= wanted || msg.sender;
+          client.subscribe("/app/chat.history", (f) => setMessages(merge(JSON.parse(f.body)))); // 새로고침하거나 끊긴 동안의 메시지
           addMessage(msg); // 내 입장 메시지는 topic 구독 전에 나가므로 여기서 추가
           if (wanted && wanted !== msg.sender) {
             addMessage({
@@ -469,6 +470,7 @@ export function useChat() {
         client.subscribe("/user/queue/invite", (frame) => setInvite(JSON.parse(frame.body)));
         client.subscribe("/user/queue/room-draw", (frame) => drawRef.current?.(JSON.parse(frame.body)));
         client.subscribe("/user/queue/room-pointer", (frame) => pointerRef.current?.(JSON.parse(frame.body)));
+        client.subscribe("/user/queue/room-history", (frame) => setRoomMessages(merge(JSON.parse(frame.body))));
         client.subscribe("/user/queue/room-chat", (frame) => {
           const msg = withMine(JSON.parse(frame.body));
           setRoomMessages((prev) => [...prev, msg].slice(-MAX_MESSAGES));

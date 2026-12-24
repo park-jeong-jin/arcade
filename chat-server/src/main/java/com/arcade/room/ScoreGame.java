@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * 점수로 겨루는 게임의 공통 부분. 끝나면 점수가 가장 높은 사람이 이기고(공동 1등이면 무승부), 나간 사람은 이길 수 없다.
- * 기본은 차례가 없고(turn -1), 시간이 끝나면 게임이 끝나고, 모두 나가면 끝난다. 다른 게임만 덮어쓴다
+ * 기본은 차례가 없고(turn -1), 시간이 끝나거나 한 명만 남으면 게임이 끝난다. 다른 게임만 덮어쓴다
  */
 abstract class ScoreGame implements Game {
 
@@ -16,9 +16,9 @@ abstract class ScoreGame implements Game {
         this.out = new boolean[players];
     }
 
-    /** 누가 나가거나 탈락한 뒤, 이제 끝낼 때인지 */
+    /** 누가 나가거나 탈락한 뒤, 이제 끝낼 때인지. 둘 이상이 하다 한 명만 남으면 그 사람이 이긴다. 혼자 하다 나가면 그냥 끝 */
     boolean done() {
-        return Game.left(out).isEmpty();
+        return Game.left(out).size() < Math.min(2, out.length);
     }
 
     void finish() {

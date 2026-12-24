@@ -3,7 +3,7 @@ import { GAMES, LAST_GAME_KEY, type GameType, type RoomState, type SendRoom } fr
 import AlkkagiBoard from './Alkkagi';
 import ArrowBoard from './Arrows';
 import BingoBoard from './Bingo';
-import { Countdown } from './Board';
+import { Countdown, TurnNote } from './Board';
 import ColorMixBoard from './ColorMix';
 import GamePicker, { GameIcon } from './GamePicker';
 import Guesses from './Guess';
@@ -12,7 +12,7 @@ import LolQuiz from './LolQuiz';
 import CardTable from './OneCard';
 import PairsBoard from './Pairs';
 import PlanetsBoard from './Planets';
-import { Stone } from './pixels';
+import { Stone, type Tone } from './pixels';
 import type { PointerProps } from './Pointer';
 import ReactionBoard from './Reaction';
 import RulesForm, { ONE_CLOCK, ruleSummary } from './Rules';
@@ -31,6 +31,12 @@ import YachtBoard from './Yacht';
 const SIZES: Partial<Record<GameType, number>> = { OMOK: 15, TICTACTOE: 3, OTHELLO: 8, DOTS: 9 };
 /** 준비 안 한 사람을 방장이 관전으로 옮길 수 있게 되기까지 */
 const BENCH_MS = 15_000;
+/** 차례 시간을 넘기면 서버가 대신 하는 일. "시간이 지나면 …" */
+const AUTO: Partial<Record<GameType, string>> = {
+  OMOK: '아무 데나 대신 둬요', TICTACTOE: '아무 데나 대신 둬요', OTHELLO: '아무 데나 대신 둬요', DOTS: '아무 선이나 대신 그어요',
+  BASEBALL: '숫자를 대신 불러요', UPDOWN: '숫자를 대신 불러요', BINGO: '숫자를 대신 불러요', ONECARD: '카드를 뽑아요', PAIRS: '카드를 대신 뒤집어요',
+  ALKKAGI: '돌을 대신 튕겨요', SNOWBALL: '눈덩이를 대신 던져요', SNAKES: '주사위를 대신 굴려요', YACHT: '점수를 대신 적어요',
+};
 
 interface Props {
   room: RoomState;
@@ -77,7 +83,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   const finished = !playing && (winner !== null || moves.length > 0 || (guessing && room.answer !== null)
     || (ONE_CLOCK.includes(game) && board.length > 0) || room.cups !== null || room.towers.length > 0 || room.jars.length > 0 || !!room.quiz || !!room.mix || !!medley?.over);
   const last = moves[moves.length - 1];
-  // 점수: 오셀로는 돌, 도트 앤 박스는 상자(홀수행 홀수열)의 수
+  // 점수: 리버시는 돌, 도트 앤 박스는 상자(홀수행 홀수열)의 수
   const isBox = (cell: number) => cell % size % 2 === 1 && Math.floor(cell / size) % 2 === 1;
   const scored = board.filter((_, cell) => game !== 'DOTS' || isBox(cell));
   const counts = [scored.filter((s) => s === 1).length, scored.filter((s) => s === 2).length];
@@ -152,7 +158,11 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
       ? p > 0 ? `공격 +${p}! 공격 카드로 막거나 ${p}장 먹기` : '낼 카드를 고르세요'
       : p > 0 ? `${names[turn]} 차례 · 공격 +${p}` : null;
   }
+  // 안내가 한 번도 뜨지 않는 게임은 자리도 비워 두지 않는다. 그만큼 판이 커진다
+  const noNote = pointGame && !drawing && game !== 'PAIRS' && (playing || finished);
   if (denied) note = `${denied.rule} 금지 자리입니다`;
+  const noteClass = `game-note${denied ? ' denied' : myTurn && !bingoSetup ? ' mine-turn' : ''}`;
+  const auto = playing && turn >= 0 && !denied ? (yacht && room.board[5] === 0 ? '주사위를 대신 굴려요' : AUTO[game]) : undefined; // 야추 board[5]는 이번 차례에 굴린 수
 
   // 결과를 확인했으면 다음 판 대기. 첫 판 전과 같이 게임판 자리에 규칙 카드를 보여준다
   // 결과는 각자 확인을 눌러야 닫힌다. 방장이 게임·규칙을 바꿔 판이 치워져도(finished가 풀려도) 대기 카드 위에 남는다
@@ -181,7 +191,6 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   // 실시간 순위표: 점수로 겨루는 게임(빙고 준비 단계 빼고)이 진행 중이거나 끝난 판을 볼 때
   const liveRanks = (pointGame || bingo) && !waiting && !bingoSetup && ranked.length > 0;
   const toLobby = () => { setResultSeen(true); setKept(null); };
-  const card = finished && <Result info={shownResult} now={room.resigned} medley={medley !== null} next={upNext} onClose={toLobby} />;
   const canTurn = connected && myTurn; // 차례가 있는 게임에서 둘 수 있는지
   const canPlay = connected && playing && me >= 0; // 차례가 없는 게임에서 할 수 있는지
   // 준비: 방장 말고 앉은 사람이 모두 준비해야 방장이 시작한다
@@ -204,6 +213,19 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   useEffect(() => {
     if (playing) localStorage.setItem(LAST_GAME_KEY, chosen.game); // 다음에 방을 만들 때 이 게임으로
   }, [playing, chosen.game]);
+  // '한 판 더': 앉은 사람은 준비까지 한 번에. 방장은 모두 준비하는 대로 자동으로 시작한다. 게임을 바꾸거나 자리를 뜨면 취소된다
+  const [again, setAgain] = useState(false);
+  const canStart = connected && missing <= 0 && allReady && !live.players.some((name) => name !== null && live.offline.includes(name));
+  useEffect(() => { if (!isHost || busy || live.me < 0) setAgain(false); }, [isHost, busy, live.me < 0]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setAgain(false), [chosen.game]);
+  useEffect(() => { if (again && canStart) { setAgain(false); send('start'); } }, [again, canStart]); // eslint-disable-line react-hooks/exhaustive-deps
+  const onAgain = live.me < 0 ? undefined : () => {
+    if (isHost) setAgain(true);
+    else if (!live.standby[live.me]) send('ready', { ready: true });
+    toLobby();
+  };
+
+  const card = finished && <Result info={shownResult} now={room.resigned} medley={medley !== null} next={upNext} onClose={toLobby} onAgain={connected ? onAgain : undefined} />;
 
   const onMove = (cell: number) => send('move', { cell });
   const onShoot = (stone: number, dx: number, dy: number) => send('shoot', { stone, dx, dy });
@@ -386,14 +408,16 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
 
       {/* 게임 영역. 넓은 화면에서는 남는 높이의 세로 가운데에 둔다. 안내 자리는 비어 있어도 높이를 지켜 판이 흔들리지 않게 */}
       <div className="game-stage">
-      <p role="status" className={`game-note${denied ? ' denied' : myTurn && !bingoSetup ? ' mine-turn' : ''}`}>{note}</p>
+      {!noNote && (auto && room.turnMs !== null
+        ? <TurnNote room={room} ms={room.turnMs} auto={auto} mine={myTurn} className={noteClass}>{note}</TurnNote>
+        : <p role="status" className={noteClass}>{note}</p>)}
       {waiting && upNext ? <div className="lobby-card">{upNext}</div> : waiting ? (
         <div className="lobby-card">
-          {kept && <Result info={kept} onClose={toLobby} />}
+          {kept && <Result info={kept} onClose={toLobby} onAgain={connected ? onAgain : undefined} />}
           {rulesPanel}
           <div className="lobby-start">
             <span>{missing > 0 ? `${missing}명 더 앉으면 시작할 수 있어요`
-              : !allReady ? `준비 ${readyCount}/${guests.length} · 모두 준비하면 ${isHost ? '시작할 수 있어요' : '방장이 시작해요'}`
+              : !allReady ? `준비 ${readyCount}/${guests.length} · 모두 준비하면 ${isHost ? (again ? '바로 시작해요' : '시작할 수 있어요') : '방장이 시작해요'}`
               : isHost ? '모두 준비했어요' : me >= 0 ? '방장이 시작하기를 기다리는 중…' : '방장이 규칙을 정하고 시작해요'}</span>
             {isHost ? (
               <button type="button" className="primary" disabled={!connected || missing > 0 || !allReady} onClick={() => send('start')}>{finished ? '다시 시작' : '시작하기'}</button>
@@ -488,6 +512,9 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   );
 }
 
+/** 자리마다 돌 색. 셋째부터는 알까기만 쓴다 */
+const STONE_TONES: Tone[] = ['b', 'w', 'g', 'p'];
+
 /** 자리 표시. 틱택토는 O/X 글자, 돌을 쓰지 않는 게임은 색 네모, 나머지는 돌 */
 function Mark({ game, seat, label, className = '' }: { game: GameType; seat: number; label: string; className?: string }) {
   if (game === 'TICTACTOE') {
@@ -498,14 +525,14 @@ function Mark({ game, seat, label, className = '' }: { game: GameType; seat: num
       </svg>
     );
   }
-  if (game === 'OMOK' || game === 'OTHELLO') return <Stone tone={seat === 0 ? 'b' : 'w'} className={className} />;
+  if (game === 'OMOK' || game === 'OTHELLO' || game === 'ALKKAGI') return <Stone tone={STONE_TONES[seat]} className={className} />;
   return <i className={`swatch m${seat}`} />;
 }
 
 type ResultInfo = { title: string; sub?: string; rows: { rank: string; name: string; value?: string; mine?: boolean }[] };
 
-/** 끝난 판의 결과: 제목(승자)과 순위표. 확인을 누르면 다음 판 대기(규칙 카드)로. 랜덤 게임에서 다음 판이 있으면 확인 대신 그 안내(next) */
-function Result({ info, now, medley, next, onClose }: { info: ResultInfo; now?: boolean; medley?: boolean; next?: React.ReactNode; onClose: () => void }) {
+/** 끝난 판의 결과: 제목(승자)과 순위표. 한 판 더(onAgain, 앉은 사람만)는 준비까지 하고, 대기실로는 규칙 카드만 연다. 랜덤 게임에서 다음 판이 있으면 확인 대신 그 안내(next) */
+function Result({ info, now, medley, next, onClose, onAgain }: { info: ResultInfo; now?: boolean; medley?: boolean; next?: React.ReactNode; onClose: () => void; onAgain?: () => void }) {
   return (
     <div className={`result${now ? ' now' : ''}${medley ? ' medley' : ''}`}>
       <div role="alert" className="result-head">
@@ -523,7 +550,12 @@ function Result({ info, now, medley, next, onClose }: { info: ResultInfo; now?: 
           ))}
         </ol>
       )}
-      {next || <button type="button" onClick={onClose}>확인</button>}
+      {next || (
+        <div className="result-actions">
+          {onAgain && <button type="button" onClick={onAgain}>한 판 더</button>}
+          <button type="button" className={onAgain ? 'plain' : undefined} onClick={onClose}>{onAgain ? '대기실로' : '확인'}</button>
+        </div>
+      )}
     </div>
   );
 }

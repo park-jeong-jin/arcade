@@ -1,0 +1,7 @@
+server:
+  port: 8080
+
+spring:
+  threads:
+    virtual:
+      enabled: true   # Java 21 가상 스레드 사용

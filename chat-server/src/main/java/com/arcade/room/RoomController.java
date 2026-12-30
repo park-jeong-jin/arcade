@@ -143,8 +143,8 @@ public class RoomController {
         update(room, () -> room.resume(oldSession, session, name),
                 wasOffline ? name + "님이 다시 연결되었습니다." : null);
         if (wasOffline) {
-            // 끊긴 동안 잡아둔 닉네임을 푼다. 클라이언트는 목록에서 풀린 걸 보고 그 이름으로 바꾼다
-            releaseName(heldName);
+            // 끊긴 동안 잡아둔 닉네임을 푼다. 입장할 때 이어받았으면 그대로고, 아니면 클라이언트가 목록에서 풀린 걸 보고 그 이름으로 바꾼다
+            releaseName(heldName, oldSession);
             broadcastRooms(); // 혼자 있던 방이면 끊긴 동안 목록에서 숨겨졌다. 요약은 그대로라 update가 보내지 않는다
         } else {
             sendToSession(oldSession, "/queue/room", "null"); // 서버가 아직 모르는 끊긴 연결이거나, 복제된 탭
@@ -384,11 +384,11 @@ public class RoomController {
         }
         String name = room.nameOf(session);
         leave(session);
-        releaseName(name);
+        releaseName(name, session);
     }
 
-    private void releaseName(String name) {
-        nicknames.release(name);
+    private void releaseName(String name, String session) {
+        nicknames.release(name, session);
         messagingTemplate.convertAndSend("/topic/users", nicknames.list());
     }
 

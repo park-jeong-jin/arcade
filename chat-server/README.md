@@ -31,7 +31,7 @@ chat/ChatMessage.java                메시지 형식 (type, sender, content, ti
 ## 메시지 경로
 | 방향 | 경로 | 내용 |
 |---|---|---|
-| 클라이언트 → 서버 | `/app/chat.join` | `{ "type":"JOIN", "sender":"희망 닉네임 (없으면 랜덤)" }` |
+| 클라이언트 → 서버 | `/app/chat.join` | `{ "sender":"희망 닉네임 (없으면 랜덤)", "page":"…", "browser":"…" }`. 뒤의 둘은 다시 연결했을 때 쓰던 닉네임을 이어받는 비밀 값 |
 | 클라이언트 → 서버 | `/app/chat.send` | `{ "type":"CHAT", "content":"내용" }` |
 | 클라이언트 → 서버 | `/app/chat.rename` | `{ "type":"RENAME", "sender":"새 닉네임" }` |
 | 클라이언트 → 서버 | `/app/room.*` | 방과 게임에 관한 모든 요청. 전체 목록과 형식은 `RoomController`의 `@MessageMapping`과 `…Request` 레코드 |

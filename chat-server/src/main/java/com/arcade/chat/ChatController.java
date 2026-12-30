@@ -22,6 +22,9 @@ public class ChatController {
 
     private static final Logger log = LoggerFactory.getLogger(ChatController.class);
 
+    /** sender는 희망 닉네임, page와 browser는 다시 연결했을 때 쓰던 닉네임을 이어받는 비밀 값(Nicknames.join). 모두 없어도 된다 */
+    public record JoinRequest(String sender, String page, String browser) {}
+
     private final Nicknames nicknames;
     private final SimpMessageSendingOperations messagingTemplate;
     private final RoomController rooms;
@@ -51,11 +54,11 @@ public class ChatController {
         return recent.list();
     }
 
-    /** 입장: sender는 희망 닉네임(없어도 됨). 배정된 닉네임은 응답의 sender로 알려준다 */
+    /** 입장. 배정된 닉네임은 응답의 sender로 알려준다 */
     @MessageMapping("/chat.join")
     @SendTo("/topic/public")
     @SendToUser(destinations = "/queue/joined", broadcast = false)
-    public synchronized ChatMessage join(@Payload ChatMessage message, SimpMessageHeaderAccessor accessor) {
+    public synchronized ChatMessage join(@Payload JoinRequest request, SimpMessageHeaderAccessor accessor) {
         Map<String, Object> attrs = accessor.getSessionAttributes();
         if (attrs.containsKey("closed")) {
             throw new IllegalArgumentException("이미 끊긴 연결입니다."); // 끊김 처리가 입장보다 먼저 돌았다
@@ -63,9 +66,8 @@ public class ChatController {
         if (attrs.containsKey("username")) {
             throw new IllegalArgumentException("이미 입장했습니다.");
         }
-        String name = nicknames.assign(message.sender());
+        String name = nicknames.join(request.sender(), accessor.getSessionId(), request.page(), request.browser());
         attrs.put("username", name);
-        nicknames.bind(name, accessor.getSessionId());
         log.info("입장: {} (session={})", name, accessor.getSessionId());
         broadcastUsers();
         rooms.broadcastRooms(); // 새로 온 사람이 방 목록을 받도록
@@ -80,7 +82,6 @@ public class ChatController {
         String before = Nicknames.current(accessor);
         String after = nicknames.change(before, message.sender());
         accessor.getSessionAttributes().put("username", after);
-        nicknames.bind(after, accessor.getSessionId());
         log.info("닉네임 변경: {} -> {}", before, after);
         broadcastUsers();
         rooms.rename(accessor.getSessionId(), after);
@@ -99,8 +100,15 @@ public class ChatController {
             return; // 입장한 적 없거나 이미 퇴장 처리됨
         }
         // 방에 있으면 자리를 비워두는 동안 닉네임도 잡아두고, 방이 정리할 때 푼다
-        if (!rooms.disconnect(accessor.getSessionId(), closed)) {
-            nicknames.release(username);
+        String session = accessor.getSessionId();
+        boolean held = rooms.disconnect(session, closed);
+        if (!session.equals(nicknames.sessionOf(username))) {
+            return; // 끊긴 줄 모르는 사이 다시 연결해 닉네임을 이어받았다. 나간 게 아니다
+        }
+        if (held) {
+            nicknames.hold(username);
+        } else {
+            nicknames.release(username, session);
         }
         log.info("퇴장: {}", username);
         broadcastUsers();

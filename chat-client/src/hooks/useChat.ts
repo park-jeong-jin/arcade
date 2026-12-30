@@ -4,6 +4,16 @@ import { Client, TickerStrategy } from "@stomp/stompjs";
 // 기본은 페이지와 같은 주소의 /ws. 개발 서버(vite)가 채팅 서버로 넘겨줘서, 다른 컴퓨터나 터널 주소로 들어와도 연결된다
 const WS_URL = import.meta.env.VITE_WS_URL ?? `${location.protocol === "https:" ? "wss" : "ws"}://${location.host}/ws`;
 const NICKNAME_KEY = "nickname";
+const BROWSER_KEY = "browser-key";
+// 끊긴 이전 연결이 닉네임을 아직 잡고 있어도, 입장할 때 같이 보내면 서버가 나인 걸 알고 그대로 이어 준다.
+// PAGE는 재연결할 때, 브라우저 값은 새로고침하거나 새 탭으로 방에 돌아올 때 쓴다. crypto.randomUUID는 http 주소로 들어오면 없다
+const newSecret = () => crypto.getRandomValues(new Uint32Array(4)).join("-");
+const PAGE = newSecret();
+const browserKey = () => {
+  const key = localStorage.getItem(BROWSER_KEY) ?? newSecret();
+  localStorage.setItem(BROWSER_KEY, key);
+  return key;
+};
 // 탭마다 따로인 sessionStorage에 둔다. 탭을 닫았다 새로 열어도 돌아갈 수 있게 localStorage에도 마지막 것을 남긴다
 const ROOM_SESSION_KEY = "room-session";
 
@@ -559,7 +569,7 @@ export function useChat() {
 
         client.publish({
           destination: "/app/chat.join",
-          body: JSON.stringify({ type: "JOIN", sender: wanted }),
+          body: JSON.stringify({ sender: wanted, page: PAGE, browser: browserKey() }),
         });
       },
 

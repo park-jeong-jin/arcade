@@ -10,7 +10,7 @@ public class NicknamesCheck {
 
         check(nicknames.assign(" 철수 ").equals("철수"), "비어 있는 닉네임은 그대로 배정");
         check(!nicknames.assign("철수").equals("철수"), "사용 중이면 다른 닉네임 배정");
-        nicknames.release("철수");
+        nicknames.release("철수", null);
         check(nicknames.assign("철수").equals("철수"), "나가면 다시 쓸 수 있음");
 
         check(nicknames.change("철수", "영희").equals("영희"), "변경 성공");

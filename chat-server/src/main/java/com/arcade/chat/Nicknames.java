@@ -3,6 +3,7 @@ package com.arcade.chat;
 import java.text.Normalizer;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -24,10 +25,32 @@ public class Nicknames {
             "여우", "판다", "햄스터", "알파카", "거북이", "코알라", "호랑이", "오리", "미어캣", "카피바라");
 
     private final Set<String> inUse = ConcurrentHashMap.newKeySet();
-    private final Map<String, String> sessions = new ConcurrentHashMap<>(); // 닉네임 -> 세션 id. 초대를 그 사람에게 보내는 데 쓴다
+    private final Map<String, Owner> owners = new ConcurrentHashMap<>();
+
+    /**
+     * 닉네임을 쓰는 연결. page(떠 있는 페이지마다)와 browser(브라우저마다)는 그 클라이언트만 아는 비밀 값이라 남에게 보내지 않는다.
+     * held는 연결이 끊겨 방이 잡아두는 중인 것
+     */
+    private record Owner(String session, String page, String browser, boolean held) {
+        /** 같은 페이지면 이전 연결은 죽은 것이고, 같은 브라우저면 끊긴 게 확실할 때만(다른 탭이 쓰는 중일 수 있다) 같은 사람으로 본다 */
+        boolean isBack(String page, String browser) {
+            return page != null && page.equals(this.page) || held && browser != null && browser.equals(this.browser);
+        }
+    }
+
+    /** 입장. 쓰던 사람이 돌아왔으면 이전 연결이 아직 잡고 있어도 그 닉네임을 이어받고, 아니면 assign과 같다 */
+    public synchronized String join(String wanted, String session, String page, String browser) {
+        String name = normalize(wanted);
+        Owner before = owners.get(name);
+        if (before == null || !before.isBack(page, browser)) {
+            name = assign(wanted);
+        }
+        owners.put(name, new Owner(session, page, browser, false));
+        return name;
+    }
 
     /** 원하는 닉네임을 쓸 수 있으면 그대로, 없거나 잘못됐거나 사용 중이면 랜덤으로 배정 */
-    public String assign(String wanted) {
+    public synchronized String assign(String wanted) {
         String name = normalize(wanted);
         if (isValid(name) && inUse.add(name)) {
             return name;
@@ -47,7 +70,7 @@ public class Nicknames {
     }
 
     /** 닉네임 변경. 쓸 수 없는 이름이면 예외를 던지고 기존 닉네임은 그대로 둔다 */
-    public String change(String current, String wanted) {
+    public synchronized String change(String current, String wanted) {
         String name = normalize(wanted);
         if (!isValid(name)) {
             throw new IllegalArgumentException("닉네임은 1~" + MAX_LENGTH + "자로 입력하세요.");
@@ -55,23 +78,29 @@ public class Nicknames {
         if (!inUse.add(name)) {
             throw new IllegalArgumentException("이미 사용 중인 닉네임입니다.");
         }
-        release(current);
+        inUse.remove(current);
+        Owner owner = owners.remove(current);
+        if (owner != null) owners.put(name, owner);
         return name;
     }
 
-    /** 배정하거나 바꾼 닉네임을 쓰는 세션을 기억한다 */
-    public void bind(String name, String session) {
-        sessions.put(name, session);
-    }
-
-    /** 이 닉네임을 쓰는 세션. 없으면 null */
+    /** 이 닉네임을 쓰는 세션. 없으면 null. 초대를 그 사람에게 보내는 데 쓴다 */
     public String sessionOf(String name) {
-        return name == null ? null : sessions.get(name);
+        Owner owner = name == null ? null : owners.get(name);
+        return owner == null ? null : owner.session;
     }
 
-    public void release(String name) {
-        sessions.remove(name); // 이름이 풀려 다른 사람이 쓰기 전에 먼저 지운다
-        inUse.remove(name);
+    /** 연결이 끊겼지만 방에 자리가 남아 있어 닉네임도 잡아둔다 */
+    public synchronized void hold(String name) {
+        owners.computeIfPresent(name, (n, o) -> new Owner(o.session, o.page, o.browser, true));
+    }
+
+    /** 이 세션이 쓰던 닉네임을 푼다. 그사이 다시 연결해 이어받았으면 그대로 둔다 */
+    public synchronized void release(String name, String session) {
+        if (Objects.equals(sessionOf(name), session)) {
+            owners.remove(name);
+            inUse.remove(name);
+        }
     }
 
     /** 접속 중인 닉네임 (가나다순) */

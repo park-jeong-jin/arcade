@@ -43,13 +43,17 @@ class ServerTest {
         final String joined;
 
         Client(String name) throws Exception {
+            this(name, "page-" + name, "browser-" + name);
+        }
+
+        Client(String name, String page, String browser) throws Exception {
             socket = new StandardWebSocketClient().execute(this, new WebSocketHttpHeaders(), URI.create("ws://localhost:" + port + "/ws")).get(5, TimeUnit.SECONDS);
             frame("CONNECT", "accept-version:1.2\nhost:localhost", "");
             await("CONNECTED");
             for (String d : new String[] {"/topic/public", "/user/queue/joined", "/user/queue/room", "/user/queue/errors"}) {
                 frame("SUBSCRIBE", "id:" + d + "\ndestination:" + d, "");
             }
-            send("/app/chat.join", "{\"type\":\"JOIN\",\"sender\":\"" + name + "\"}");
+            send("/app/chat.join", "{\"sender\":\"" + name + "\",\"page\":\"" + page + "\",\"browser\":\"" + browser + "\"}");
             joined = await("/queue/joined");
         }
 
@@ -110,6 +114,40 @@ class ServerTest {
         String view = back.await("\"title\":\"방\"");
         assertTrue(view.contains("\"isHost\":true") && view.contains("\"me\":0"), view);
         assertFalse(key.equals(key(view)), "비밀 값은 한 번만 쓴다");
+    }
+
+    @Test
+    void 방에서_새로고침하면_쓰던_닉네임으로_바로_돌아온다() throws Exception {
+        Client watcher = new Client("구경꾼");
+        Client before = new Client("새로고침", "p1", "b1");
+        before.send("/app/room.create", "{\"title\":\"새로고침방\",\"game\":\"TOWER\"}");
+        String key = key(before.await("\"title\":\"새로고침방\""));
+        before.socket.close(CloseStatus.GOING_AWAY);
+        watcher.await("새로고침님이 퇴장했습니다.");
+
+        assertFalse(new Client("새로고침", "p9", "b9").joined.contains("새로고침"), "남은 못 뺏음");
+        Client after = new Client("새로고침", "p2", "b1");
+        assertTrue(after.joined.contains("\"sender\":\"새로고침\""), after.joined);
+        after.send("/app/room.resume", "{\"session\":\"" + key + "\",\"newTab\":false}");
+        after.await("\"title\":\"새로고침방\"");
+        after.send("/app/chat.send", "{\"type\":\"CHAT\",\"content\":\"왔다\"}");
+        after.await("왔다");
+        assertNotNull(nicknames.sessionOf("새로고침"), "자리를 되찾아도 이어받은 닉네임은 풀리지 않는다");
+    }
+
+    @Test
+    void 서버가_끊긴_줄_모를_때_다시_연결해도_닉네임이_그대로다() throws Exception {
+        Client before = new Client("재연결", "p1", "b1");
+        assertFalse(new Client("재연결", "p2", "b1").joined.contains("재연결"), "같은 브라우저라도 다른 탭이 쓰는 중이면 못 뺏음");
+        Client after = new Client("재연결", "p1", "b1");
+        assertTrue(after.joined.contains("\"sender\":\"재연결\""), after.joined);
+
+        before.socket.close(); // 뒤늦게 정리되는 이전 연결
+        for (String f; (f = after.inbox.poll(1, TimeUnit.SECONDS)) != null; ) {
+            assertFalse(f.contains("재연결님이 퇴장"), f);
+        }
+        assertNotNull(nicknames.sessionOf("재연결"));
+        assertTrue(nicknames.list().contains("재연결"));
     }
 
     @Test

@@ -35,7 +35,7 @@ export const ONE_CLOCK: GameType[] = ['SUM10', 'ARROWS', 'TERRITORY', 'TOWER', '
 
 /** 헤더에 보이는 지금 게임과 규칙 한 줄. 방 설정 창에서 고르는 값과 같은 것 */
 export function ruleSummary(game: GameType, r: Rules) {
-  const parts: string[] = [GAMES[game].label];
+  const parts: string[] = [game === 'SUM10' ? `합 ${r.sumTarget}` : GAMES[game].label];
   if (game === 'OMOK') {
     const banned = RULES.filter(([key]) => r[key]).map(([, label]) => label);
     if (banned.length > 0) parts.push(banned.join(', '));
@@ -45,7 +45,10 @@ export function ruleSummary(game: GameType, r: Rules) {
   if (game === 'TYPING' || game === 'MATH') parts.push(`목표 ${r.rounds}점`, `라운드 ${r.drawSeconds}초`);
   if (game === 'REACTION') parts.push(`목표 ${r.rounds}점`);
   if (game === 'ALKKAGI') parts.push(['턴제', '실시간', '라운드'][r.alkkagiMode], ['장애물 없음', '장애물 조금', '장애물 많이'][r.alkkagiBlocks] ?? '');
-  if (game === 'SHELL') parts.push(`${r.rounds}판`, `${r.crowd}마리`);
+  if (game === 'SHELL') parts.push(`${r.rounds}판`, `${r.crowd}마리`, `도토리 ${r.acorns}개`);
+  if (game === 'PAIRS') parts.push(`${r.pairs}쌍`);
+  if (game === 'TENSEC' || game === 'BLACKJACK' || game === 'LIAR') parts.push(`${r.rounds}판`);
+  if (game === 'LIAR' && r.foolLiar) parts.push('바보 모드');
   if (game === 'COLORMIX') parts.push(`${r.rounds}판`, ...(r.hideMix ? ['내 색 가리기'] : []));
   if (game === 'RANDOM') parts.push(`${r.rounds}판`, r.longGames ? '모든 게임' : '짧은 게임');
   if (game === 'QUIZ') parts.push(`${r.rounds}문제`, QUIZ_KINDS.filter(([k]) => r.quizKinds & k).map(([, label]) => label).join(', '));
@@ -56,6 +59,13 @@ export function ruleSummary(game: GameType, r: Rules) {
   if (turnTimed(game, r)) parts.push(r.turnSeconds ? `${game === 'ALKKAGI' && r.alkkagiMode === 2 ? '라운드' : '한 수'} ${r.turnSeconds}초` : '시간 제한 없음');
   return parts.join(' · ');
 }
+
+/** 라운드 수를 고르는 새 게임들의 설명 */
+const ROUND_NOTES: Partial<Record<GameType, string>> = {
+  TENSEC: '라운드마다 10초에 가장 가까운 사람이 1점',
+  LIAR: '못 잡으면 라이어 2점, 잡혀도 제시어를 맞히면 1점. 잡으면 나머지가 1점씩',
+  BLACKJACK: '칩 100개로 시작해요. 다 떨어지면 10개를 다시 받아요',
+};
 
 /** 고를 수 있는 값에 지금 값을 넣는다. 그림 맞히기와 타자 대결이 같은 설정을 쓰는데 목록이 달라서, 없으면 화면과 서버 값이 어긋난다 */
 function withCurrent(options: number[], current: number) {
@@ -79,6 +89,10 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
           options={[[false, '일반', '3x3 판에서 먼저 한 줄을 만들면 이겨요'],
             [true, '무한 (3개씩)', '각자 3개까지만 남고, 4번째를 두면 가장 오래된 것이 사라져요. 무승부가 없어요']]} />
       )}
+      {game === 'SUM10' && (
+        <Choice label="만들 합" value={rules.sumTarget} onPick={(sumTarget) => set({ sumTarget })} note="클수록 두 칸으로 되는 조합이 적어서 조금 더 어려워요"
+          options={[[10, '10', '1+9처럼 두 칸으로 되는 조합이 가장 많아요'], [11, '11'], [12, '12']]} />
+      )}
       {game === 'OMOK' && (
         <div className="choice">
           <span className="choice-label">금수</span>
@@ -90,14 +104,19 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
           <p className="choice-desc">켠 규칙은 흑백 모두에게 적용돼요. 5목을 만드는 수는 언제나 둘 수 있어요</p>
         </div>
       )}
-      {(drawing || toPoints || shell || lol || random || mix) && (
+      {(drawing || toPoints || shell || lol || random || mix || ROUND_NOTES[game]) && (
         <Choice label={toPoints ? '목표' : lol ? '문제 수' : random ? '판 수' : '라운드'} value={rules.rounds} onPick={(rounds) => set({ rounds })}
-          note={toPoints ? '이 점수에 먼저 닿으면 이겨요' : random ? '판마다 내가 이긴 사람 수만큼 점수를 받아요. 마지막 판은 2배예요' : lol ? '먼저 맞힌 사람이 1점. 한 문제는 30초예요' : mix ? '라운드마다 비슷한 만큼 0~100점. 한 라운드는 30초예요' : shell ? '라운드마다 맞힌 사람은 먼저 고른 순서대로 3·2·1점' : '돌아가며 그리고, 이만큼 그리면 끝나요'}
-          options={withCurrent(toPoints || shell || random || mix ? [3, 5, 7, 10] : lol ? [5, 10, 15, 20] : [3, 5, 10, 15], rules.rounds).map((n) => [n, `${n}${toPoints ? '점' : lol ? '문제' : '판'}`])} />
+          note={ROUND_NOTES[game] ?? (toPoints ? '이 점수에 먼저 닿으면 이겨요' : random ? '판마다 내가 이긴 사람 수만큼 점수를 받아요. 마지막 판은 2배예요' : lol ? '먼저 맞힌 사람이 1점. 한 문제는 30초예요' : mix ? '라운드마다 비슷한 만큼 0~100점. 한 라운드는 30초예요' : shell ? '도토리마다 먼저 찾은 순서대로 3·2·1점' : '돌아가며 그리고, 이만큼 그리면 끝나요')}
+          options={withCurrent(game === 'BLACKJACK' ? [5, 10, 15] : toPoints || shell || random || mix || ROUND_NOTES[game] ? [3, 5, 7, 10] : lol ? [5, 10, 15, 20] : [3, 5, 10, 15], rules.rounds).map((n) => [n, `${n}${toPoints ? '점' : lol ? '문제' : '판'}`])} />
       )}
       {mix && (
         <Choice label="내 색" value={rules.hideMix} onPick={(hideMix) => set({ hideMix })}
           options={[[false, '보면서', '섞은 색이 바로 보여요'], [true, '가리기', '방울 수만 보고 짐작해서 섞어요. 내 색은 채점할 때 나와요']]} />
+      )}
+      {game === 'LIAR' && (
+        <Choice label="모드" value={rules.foolLiar} onPick={(foolLiar) => set({ foolLiar })}
+          options={[[false, '일반', '라이어는 자기가 라이어인 줄 알고, 제시어만 몰라요'],
+            [true, '바보', '라이어도 비슷한 다른 제시어를 받아서 자기가 라이어인 줄 몰라요. 셋이서 하기 좋아요']]} />
       )}
       {random && (
         <Choice label="나올 게임" value={rules.longGames} onPick={(longGames) => set({ longGames })}
@@ -135,6 +154,14 @@ export default function RulesForm({ game, rules, onRules, disabled, hidden }: {
       {game === 'SHELL' && (
         <Choice label="다람쥐" value={rules.crowd} onPick={(crowd) => set({ crowd })} note="많을수록 한 번에 여럿이 섞여서 따라가기 어려워요"
           options={withCurrent([6, 12, 20, 30], rules.crowd).map((n) => [n, `${n}마리`])} />
+      )}
+      {game === 'SHELL' && (
+        <Choice label="도토리" value={rules.acorns} onPick={(acorns) => set({ acorns })} note="이만큼 숨기고, 다람쥐도 이만큼 골라요. 한 번 고르면 바꿀 수 없어요"
+          options={[1, 2, 3].map((n) => [n, `${n}개`])} />
+      )}
+      {game === 'PAIRS' && (
+        <Choice label="짝" value={rules.pairs} onPick={(pairs) => set({ pairs })}
+          options={[[9, '9쌍', '카드 18장. 금방 끝나요'], [15, '15쌍', '카드 30장'], [21, '21쌍', '카드 42장. 외울 게 많아서 오래 걸려요']]} />
       )}
       {game === 'ARROWS' && (
         <Choice label="방향" value={rules.sideways} onPick={(sideways) => set({ sideways })}

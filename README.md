@@ -14,6 +14,18 @@ docker build -t arcade . && docker run -p 8080:8080 arcade   # http://localhost:
 
 Render: New → Web Service → 저장소 선택 → Language `Docker`, Region `Singapore`, Instance Type `Free`. 환경변수는 필요 없습니다.
 
+직접 운영하는 서버: HTTPS를 풀어 주는 프록시를 앞에 둡니다. 프록시가 `Host`, `X-Forwarded-Proto`, 웹소켓 업그레이드를 넘겨주지 않으면 화면은 떠도 `/ws` 연결이 403으로 거절됩니다. Caddy는 셋 다 알아서 넘깁니다.
+
+```bash
+docker run -d --name arcade --restart unless-stopped --log-opt max-size=10m --log-opt max-file=3 -p 127.0.0.1:8080:8080 arcade
+```
+```
+# Caddyfile
+내주소.example.com {
+    reverse_proxy 127.0.0.1:8080
+}
+```
+
 ## 저작권 고지
 퀴즈에 나오는 리그 오브 레전드의 챔피언·스킬·아이템 이름은 Riot Games의 것입니다.
 This project was created under Riot Games' "Legal Jibber Jabber" policy using assets owned by Riot Games. Riot Games does not endorse or sponsor this project.

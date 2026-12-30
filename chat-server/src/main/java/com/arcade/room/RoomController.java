@@ -10,7 +10,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
@@ -27,6 +30,11 @@ import org.springframework.stereotype.Controller;
 @Controller
 public class RoomController {
 
+    private static final Logger log = LoggerFactory.getLogger(RoomController.class);
+
+    /** 동시에 열 수 있는 방. 누가 연결을 잔뜩 열어 방을 만들어도 메모리가 차지 않게 */
+    static final int MAX_ROOMS = 200;
+
     /** 같은 사람을 다시 초대할 수 있을 때까지. 클라이언트 UserList.tsx의 INVITE_MS와 같다 */
     private static final long INVITE_MS = 10_000;
 
@@ -37,7 +45,7 @@ public class RoomController {
 
     public record CreateRequest(String title, GameType game) {}
     public record JoinRequest(long id, boolean spectate) {}
-    /** newTab은 있던 탭이 아니라 새로 연 탭에서 돌아가려는 것 */
+    /** session은 방 상태로 받은 비밀 값(Room.View.session). newTab은 있던 탭이 아니라 새로 연 탭에서 돌아가려는 것 */
     public record ResumeRequest(String session, boolean newTab) {}
     public record SeatRequest(int seat) {}
     public record MoveRequest(int cell) {}
@@ -84,6 +92,9 @@ public class RoomController {
         if (roomBySession.containsKey(session)) {
             throw new IllegalArgumentException("이미 방에 들어가 있습니다.");
         }
+        if (rooms.size() >= MAX_ROOMS) {
+            throw new IllegalArgumentException("방이 너무 많습니다. 잠시 뒤에 다시 만들어주세요.");
+        }
         Room room = new Room(++lastId, title, request.game());
         rooms.put(room.id, room);
         roomBySession.put(session, room);
@@ -107,12 +118,12 @@ public class RoomController {
         }, name + (request.spectate() ? "님이 관전하러 들어왔습니다." : "님이 참가했습니다."));
     }
 
-    /** 다시 연결한 뒤 예전 세션 id로 있던 방에 돌아간다. 이미 정리됐으면 방에 없다고 알려준다 */
+    /** 다시 연결한 뒤 예전에 받은 비밀 값으로 있던 방에 돌아간다. 이미 정리됐으면 방에 없다고 알려준다 */
     @MessageMapping("/room.resume")
     public synchronized void resume(@Payload ResumeRequest request, SimpMessageHeaderAccessor accessor) {
         String name = Nicknames.current(accessor);
         String session = accessor.getSessionId();
-        String oldSession = request.session();
+        String oldSession = rooms.values().stream().map(r -> r.sessionOf(request.session())).filter(Objects::nonNull).findFirst().orElse(null);
         if (roomBySession.containsKey(session)) {
             throw new IllegalArgumentException("이미 방에 들어가 있습니다.");
         }
@@ -170,6 +181,7 @@ public class RoomController {
         String name = Nicknames.current(accessor);
         if (room.game() == GameType.TERRITORY && room.playing()) {
             room.place(accessor.getSessionId(), request.cell()); // 방향만 바뀐다. 다음 틱에 보낸다
+            if (request.cell() >= Territory.LATE) sendViews(room); // 한 걸음을 물렀으면 말이 엉뚱한 쪽으로 더 가 보이지 않게 바로
             return;
         }
         update(room, () -> room.place(accessor.getSessionId(), request.cell()), null);
@@ -212,7 +224,7 @@ public class RoomController {
 
     /**
      * 게임방 채팅. 같은 방의 플레이어와 관전자에게만 보낸다.
-     * 그림 맞히기나 퀴즈 중에는 정답이면 채팅 대신 맞혔다고 알리고, 그리는 사람이나 관전자가 제시어를 쓰면 막는다
+     * 그림 맞히기나 퀴즈 중에는 정답이면 채팅 대신 맞혔다고 알리고, 그리는 사람이나 관전자가 제시어를 쓰면 막는다. 라이어 게임은 제시어를 아는 사람이 쓰면 막는다
      */
     @MessageMapping("/room.chat")
     public synchronized void chat(@Payload ChatMessage message, SimpMessageHeaderAccessor accessor) {
@@ -231,14 +243,20 @@ public class RoomController {
         sendChat(room, MessageType.CHAT, name, content);
     }
 
-    /** 퀴즈·타자·암산 대결: 게임판 입력칸에서 친 답. 퀴즈는 판정을 방 상태로 보내고, 나머지는 똑같으면 걸린 시간을 알리고, 오타가 있으면 친 사람에게만 거절로 알린다 */
+    /** 퀴즈·타자·암산 대결·라이어 게임: 게임판 입력칸에서 친 답. 퀴즈는 판정을 방 상태로 보내고 오답과 정답이 공개된 동안 친 말은 모두 보게 채팅으로도 보낸다. 라이어 게임은 설명이나 맞혀 보는 제시어다. 나머지는 똑같으면 걸린 시간을 알리고, 오타가 있으면 친 사람에게만 거절로 알린다 */
     @MessageMapping("/room.type")
     public synchronized void type(@Payload TypeRequest request, SimpMessageHeaderAccessor accessor) {
         Room room = currentRoom(accessor);
         String session = accessor.getSessionId();
         String text = ChatMessage.content(request.text());
         if (room.game() == GameType.QUIZ) {
-            update(room, () -> room.answerQuiz(session, text), null);
+            boolean[] chat = {false};
+            update(room, () -> chat[0] = room.answerQuiz(session, text), null);
+            if (chat[0]) sendChat(room, MessageType.CHAT, Nicknames.current(accessor), text);
+            return;
+        }
+        if (room.game() == GameType.LIAR) {
+            update(room, () -> room.speak(session, text), null);
             return;
         }
         if (!room.typedSentence(session, text)) {
@@ -323,12 +341,12 @@ public class RoomController {
         update(room, () -> room.jar(accessor.getSessionId(), request.items(), request.score(), request.over()), null);
     }
 
-    /** 알까기·합 10: 내 마우스 포인터와 당기는(합 10은 드래그하는) 모습을 같은 방의 다른 사람에게 그대로 전한다. 방 상태는 바꾸지 않는다 */
+    /** 알까기·합 10·반응속도·야추: 내 마우스 포인터와 당기는(합 10은 드래그하는, 야추는 흔들고 빼두는) 모습을 같은 방의 다른 사람에게 그대로 전한다. 방 상태는 바꾸지 않는다 */
     @MessageMapping("/room.pointer")
     public synchronized void pointer(@Payload PointerRequest p, SimpMessageHeaderAccessor accessor) {
         Room room = currentRoom(accessor);
         String session = accessor.getSessionId();
-        if (room.game() != GameType.ALKKAGI && room.game() != GameType.SUM10 && room.game() != GameType.REACTION) return; // 포인터를 나누는 게임만
+        if (room.game() != GameType.ALKKAGI && room.game() != GameType.SUM10 && room.game() != GameType.REACTION && room.game() != GameType.YACHT) return; // 포인터를 나누는 게임만
         boolean secret = room.secretPull(); // 라운드·실시간은 무슨 수를 노리는지 숨긴다. 포인터만 보인다
         Pointer out = new Pointer(room.nameOf(session), p.x(), p.y(), secret ? -1 : p.stone(), secret ? 0 : p.dx(), secret ? 0 : p.dy(), p.on());
         sendToOthers(room, session, "/queue/room-pointer", out);
@@ -348,6 +366,7 @@ public class RoomController {
         String wait = room.canPlayWithout(session) ? "게임이 끝날 때까지"
                 : (room.waitsFor(session, false) ? GRACE : first).toSeconds() + "초 동안";
         update(room, () -> room.disconnect(session), room.nameOf(session) + "님의 연결이 끊겼습니다. " + wait + " 기다립니다.");
+        if (room.sessions().isEmpty()) broadcastRooms(); // 목록에서 숨긴다. 요약은 그대로라 update가 보내지 않는다
         Instant now = Instant.now();
         scheduler.schedule(() -> expire(session, now.plus(GRACE)), now.plus(first));
         return true;
@@ -409,7 +428,7 @@ public class RoomController {
     /** 방을 바꾸고 새 상태와 알림을 보낸다. action이 거절(예외)되면 아무것도 보내지 않는다 */
     private void update(Room room, Runnable action, String notice) {
         boolean wasPlaying = room.playing();
-        long deadlineBefore = room.deadline();
+        long deadlineBefore = room.deadline(), hostByBefore = room.hostBy();
         Room.Summary before = room.summary();
         String hostBefore = room.host();
         action.run();
@@ -427,9 +446,9 @@ public class RoomController {
             sendNotice(room, notice);
         }
         if (ended) {
-            String draw = switch (room.game()) {
+            String draw = room.nobodyLeft() ? "게임이 끝났습니다." : switch (room.game()) {
                 case BASEBALL, UPDOWN -> "아무도 맞히지 못하고 끝났습니다.";
-                case DRAW, TYPING, MATH, BINGO, SUM10, REACTION, ARROWS, TERRITORY, SHELL, TOWER, PLANETS, YACHT, QUIZ, COLORMIX, PAIRS, RANDOM -> "공동 1등으로 끝났습니다."; // 점수로 겨루는 게임은 화면에도 공동 1등으로 뜬다
+                case DRAW, TYPING, MATH, BINGO, SUM10, REACTION, ARROWS, TERRITORY, SHELL, TOWER, PLANETS, YACHT, QUIZ, COLORMIX, PAIRS, TENSEC, SEQUENCE, LIAR, BLACKJACK, RANDOM -> "공동 1등으로 끝났습니다."; // 점수로 겨루는 게임은 화면에도 공동 1등으로 뜬다
                 default -> "무승부로 끝났습니다.";
             };
             sendNotice(room, room.winner() == null ? draw : room.winner() + "님이 이겼습니다!" + (room.streak() == null ? "" : " " + room.streak().count() + "연승!"));
@@ -446,6 +465,10 @@ public class RoomController {
                 scheduleTick(room, deadline);
             }
         }
+        long hostBy = room.hostBy();
+        if (hostBy != 0 && hostBy != hostByBefore) {
+            scheduler.schedule(() -> hostTimeOut(room, hostBy), Instant.ofEpochMilli(hostBy));
+        }
     }
 
     private void scheduleAlkkagi(Room room, Alkkagi match) {
@@ -458,7 +481,7 @@ public class RoomController {
             return;
         }
         if (match.moving()) {
-            update(room, match::tick, null);
+            guarded(room, () -> update(room, match::tick, null));
         }
         if (room.realtimeAlkkagi() == match) {
             scheduleAlkkagi(room, match);
@@ -471,11 +494,23 @@ public class RoomController {
 
     /** 땅따먹기: 판이 그대로면(deadline이 같으면) 한 칸 움직이고 방 사람들에게만 보낸다. 방 목록은 안 바뀌니 안 보낸다 */
     private synchronized void tick(Room room, long deadline) {
-        if (room.deadline() != deadline || !room.tick()) {
-            return;
+        guarded(room, () -> {
+            if (room.deadline() != deadline || !room.tick()) {
+                return;
+            }
+            sendViews(room);
+            scheduleTick(room, deadline);
+        });
+    }
+
+    /** 타이머가 게임을 진행하다 예외가 나면 다음 타이머가 예약되지 않아 방이 영영 멈춘다. 그 판을 끝내서 다시 시작할 수 있게 한다 */
+    private void guarded(Room room, Runnable job) {
+        try {
+            job.run();
+        } catch (RuntimeException e) {
+            log.error("게임을 진행하다 오류 (room={}, game={})", room.id, room.game(), e);
+            update(room, room::abort, "오류가 나서 이번 게임을 끝냈습니다.");
         }
-        sendViews(room);
-        scheduleTick(room, deadline);
     }
 
     private void sendViews(Room room) {
@@ -485,25 +520,19 @@ public class RoomController {
     }
 
     /** 그사이 돌을 뒀거나 게임이 끝났으면 deadline이 달라져 있다 */
-    private synchronized void timeOut(Room room, long deadline) {
+    synchronized void timeOut(Room room, long deadline) {
         if (room.deadline() == deadline) {
-            String notice = room.resting() ? null : switch (room.game()) {
-                case DRAW -> "시간이 끝났습니다. 정답은 '" + room.currentWord() + "'였습니다.";
-                case TYPING -> "시간이 끝났습니다. 아무도 입력하지 못했습니다.";
-                case MATH -> "시간이 끝났습니다. 답은 " + room.currentWord() + "였습니다.";
-                case SUM10, ARROWS, TERRITORY, TOWER, PLANETS -> "시간이 끝났습니다.";
-                case REACTION -> "아무도 누르지 못했습니다.";
-                case SHELL, QUIZ, COLORMIX -> null; // 라운드나 힌트마다라 알리지 않는다. 정답은 화면에 나온다
-                case ALKKAGI -> room.turnName() == null ? "시간이 끝나 정한 수만 날아갑니다." : room.turnName() + "님이 제한시간을 넘겨 돌을 대신 튕겼습니다.";
-                case PAIRS -> room.turnName() == null ? null : room.turnName() + "님이 제한시간을 넘겨 카드를 대신 뒤집었습니다."; // 틀린 카드를 덮을 때는 조용히
-                case YACHT -> room.turnName() + "님이 제한시간을 넘겨 " + (room.unrolled() ? "주사위를 대신 굴렸습니다." : "점수를 대신 적었습니다.");
-                case SNAKES -> room.turnName() + "님이 제한시간을 넘겨 주사위를 대신 굴렸습니다.";
-                case ONECARD -> room.turnName() + "님이 제한시간을 넘겨 카드를 뽑았습니다.";
-                case BASEBALL, UPDOWN, BINGO -> room.turnName() + "님이 제한시간을 넘겨 숫자를 대신 불렀습니다.";
-                case SNOWBALL -> room.turnName() + "님이 제한시간을 넘겨 눈덩이를 대신 던졌습니다.";
-                default -> room.turnName() + "님이 제한시간을 넘겨 대신 뒀습니다.";
-            };
-            update(room, room::timeOut, notice);
+            // 시간을 넘겼다는 것은 판에서 보이니 채팅에 남기지 않는다. 그림 맞히기의 정답만 다른 데 나오지 않아 알린다
+            String notice = !room.resting() && room.game() == GameType.DRAW ? "정답은 '" + room.currentWord() + "'였습니다." : null;
+            guarded(room, () -> update(room, room::timeOut, notice));
+        }
+    }
+
+    /** 방장이 오래 시작하지 않았다. 그사이 시작했거나 방장이 설정을 바꿨으면 hostBy가 달라져 있다 */
+    synchronized void hostTimeOut(Room room, long hostBy) {
+        if (room.hostBy() == hostBy) {
+            update(room, room::replaceHost, null);
+            sendNotice(room, "방장이 오래 시작하지 않아 " + room.nameOf(room.host()) + "님이 방장이 되었습니다.");
         }
     }
 

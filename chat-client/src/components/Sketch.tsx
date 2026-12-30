@@ -64,6 +64,8 @@ export default function Sketch({ room, drawer, onStroke, onRemoteStroke, childre
     const c = ctx();
     if (!c || (drawer && roundRef.current === round)) return;
     roundRef.current = round;
+    last.current = null; // 긋던 중에 누가 맞혀 라운드가 넘어갔으면 거기서 끊는다
+    pending.current = [];
     paint(c, { color: 0, width: 0, points: [], clear: true });
     room.strokes.forEach((s) => paint(c, s));
   }, [room, drawer, round]);

@@ -2,6 +2,7 @@ package com.arcade.room;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.LongSupplier;
 
 /**
  * 탑 쌓기 한 판. 각자 자기 탑을 쌓는다. 맨 아래(0층)는 폭 BASE인 바닥이고, 클라이언트가 좌우로 움직이는 블록을 멈춘 자리(왼쪽 끝 x)를 보낸다.
@@ -13,15 +14,25 @@ import java.util.List;
 class Tower extends ScoreGame {
 
     static final int WIDTH = 1000, BASE = 400, PERFECT = 8;
+    /** 블록은 판 밖에서 출발해, 아무리 빨라도(클라이언트 speed) 탑에 닿기까지 이만큼은 걸린다. 더 빨리 쌓았으면 조작한 요청이다 */
+    static final int MIN_GAP_MS = 60;
 
     /** 자리마다 탑. floors는 0층(바닥)부터 [왼쪽 끝, 폭, 왼쪽 끝, 폭, ...], fell은 빗나가서 끝났는지 */
     record Stack(List<Integer> floors, boolean fell) {}
 
     private final List<List<Integer>> floors = new ArrayList<>();
     private final boolean[] fell;
+    private final long[] stackedAt;
+    private final LongSupplier clock;
 
     Tower(int players) {
+        this(players, System::currentTimeMillis);
+    }
+
+    Tower(int players, LongSupplier clock) {
         super(players);
+        this.clock = clock;
+        stackedAt = new long[players];
         for (int p = 0; p < players; p++) {
             floors.add(new ArrayList<>(List.of((WIDTH - BASE) / 2, BASE)));
         }
@@ -46,6 +57,9 @@ class Tower extends ScoreGame {
             if (done()) finish();
             return;
         }
+        long now = clock.getAsLong();
+        if (now - stackedAt[player] < MIN_GAP_MS) throw new IllegalArgumentException("너무 빨리 쌓았습니다.");
+        stackedAt[player] = now;
         f.add(from);
         f.add(to - from);
     }

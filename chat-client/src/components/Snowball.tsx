@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type { SnowballTable } from '../hooks/useChat';
-import type { BoardProps } from './Board';
+import type { BoardProps, Hud } from './Board';
 import { outline, toPaths, type Grid } from './pixels';
 
 // 서버 Snowball의 상수와 같아야 한다
 const GROUND = 480, HAND_X = 42, HAND_Y = 112, HILL_X = 500, HILL_H = 170, X = [130, 870];
-const MIN_PULL = 30, MAX_PULL = 240, HP = 100, MAX_WIND = 10;
+const MIN_PULL = 30, MAX_PULL = 240, HP = 100;
 /** 부위. y는 땅에서 중심까지의 높이 */
 const PARTS = [{ name: '머리', y: 138, r: 25 }, { name: '몸통', y: 88, r: 28 }, { name: '밑동', y: 35, r: 37 }];
 const FRAME_MS = 25; // 서버가 40fps로 기록한다
@@ -57,7 +57,7 @@ function ridge(height: (i: number) => number, fill: string, snow = 0) {
 /** 움직이지 않는 배경과 눈벽. 눈벽 폭은 서버 판정(HILL_W 25 + 눈덩이 12)과 거의 같다 */
 const SCENE = (
   <>
-    <rect width={1000} height={560} fill="#bfe3f5" />
+    <rect y={-600} width={1000} height={1160} fill="#bfe3f5" /> {/* 휴대폰에서는 판을 세로로 늘려 위쪽 하늘이 더 보인다 */}
     <path d="M800 60h48v12h12v12h12v48h-12v12h-12v12h-48v-12h-12v-12h-12v-48h12v-12h12z" fill="#ffd84d" />
     <path d="M800 72h24v12h-24zM788 84h12v24h-12z" fill="#fff3b8" />
     {ridge((i) => 390 - 120 * Math.abs(Math.sin(i * 0.135 + 1.75)) - 24 * Math.sin(i * 0.41), '#9cc8e2', 288)}
@@ -99,8 +99,8 @@ const BALL = ({ x, y }: { x: number; y: number }) => (
 );
 
 /** 눈싸움: 내 차례에 판 아무 데나 누르고 뒤로 당겼다 놓으면 서버가 궤적을 계산해 보내고, 여기서는 재생만 한다 */
-export default function SnowballBoard({ room, table, canMove, onShoot, children }: Omit<BoardProps, 'onMove'> & {
-  table: SnowballTable; onShoot: (stone: number, dx: number, dy: number) => void;
+export default function SnowballBoard({ room, table, canMove, onShoot, hud, children }: Omit<BoardProps, 'onMove'> & {
+  table: SnowballTable; hud: Hud; onShoot: (stone: number, dx: number, dy: number) => void;
 }) {
   const names = room.players;
   const svgRef = useRef<SVGSVGElement>(null);
@@ -177,61 +177,56 @@ export default function SnowballBoard({ room, table, canMove, onShoot, children 
   const tip = { x: hand.x - (drag?.dx ?? 0) * reach, y: hand.y - (drag?.dy ?? 0) * reach };
   const hint = busy ? (!landed ? '' : shot!.damage > 0 ? `${PARTS[shot!.part].name} 명중! -${shot!.damage}` : '빗나갔어요')
     : drag ? (aiming ? '놓으면 던져요' : '여기서 놓으면 취소돼요')
-    : ready ? '아무 데나 누르고 뒤로 당겼다 놓으세요'
-    : room.playing ? `${names[room.turn] ?? ''}님 차례` : '';
+    : ready ? '아무 데나 누르고 뒤로 당겼다 놓으세요' : '';
   const windText = wind === 0 ? '바람 없음' : `바람 ${wind > 0 ? '오른쪽' : '왼쪽'} ${Math.abs(wind)}`;
 
   return (
     <div className="snowball">
-      <div className="snowball-head">
-        {[0, 1].map((seat) => (
-          <div key={seat} className="snowball-hp" style={{ '--seat': COLOR[seat] } as React.CSSProperties}>
-            <span className="who"><i>{seat + 1}P</i><span>{names[seat] ?? room.seatNames[seat]}{seat === room.me && ' (나)'}</span><b>{hp[seat]}</b></span>
-            <div className="cells" role="meter" aria-valuemin={0} aria-valuemax={HP} aria-valuenow={hp[seat]} aria-label={`${names[seat] ?? room.seatNames[seat]} 체력`}>
+      <div className="snowball-field">
+        <svg ref={svgRef} className={`snowball-board${ready ? ' ready' : ''}`} viewBox="0 0 1000 560" preserveAspectRatio="xMidYMax meet" role="img" aria-label={`눈싸움 판. ${windText}`}
+          onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}>
+          {SCENE}
+          <g className="flakes" fill="#fff" style={{ '--drift': `${wind * 12}px` } as React.CSSProperties}>
+            {FLAKES.map((s, i) => <rect key={i} x={s.x} y={s.y} width={s.size} height={s.size} style={{ animationDelay: `${-(i % 12) * 0.35}s` }} />)}
+          </g>
+          {[0, 1].map((seat) => (
+            <Snowman key={seat} seat={seat} hurt={hitSeat === seat} out={!busy && hp[seat] === 0} active={!busy && room.playing && room.turn === seat} />
+          ))}
+          {aiming && (
+            <g fill={AIM} pointerEvents="none">
+              {/* 던질 방향과 세기(길이)만 보여준다. 어디에 떨어질지는 바람을 보고 짐작한다 */}
+              {Array.from({ length: Math.floor((pull * reach) / 16) }, (_, i) => {
+                const t = ((i + 1) * 16) / (pull * reach);
+                return <rect key={i} x={hand.x + (tip.x - hand.x) * t - 4} y={hand.y + (tip.y - hand.y) * t - 4} width={8} height={8} />;
+              })}
+              <rect x={tip.x - 8} y={tip.y - 8} width={16} height={16} />
+              {BALL(hand)}
+            </g>
+          )}
+          {trail && <polyline points={trail} fill="none" stroke="#5b7c9b" strokeWidth={6} strokeDasharray="6 12" />}
+          {ball && !landed && BALL(ball)}
+          {ball && landed && (
+            <g className="splat" style={{ transformOrigin: `${ball.x}px ${ball.y}px` }} fill="#fff" stroke={LINE} strokeWidth={3}>
+              {[0, 1, 2, 3, 4, 5, 6].map((k) => <rect key={k} x={ball.x + Math.cos(Math.PI * (1 + k / 6)) * 42 - 6} y={ball.y + Math.sin(Math.PI * (1 + k / 6)) * 42 - 6} width={12} height={12} />)}
+            </g>
+          )}
+          {hitSeat >= 0 && <text className="snowball-damage" x={X[hitSeat]} y={GROUND - 206} textAnchor="middle">-{shot!.damage}</text>}
+        </svg>
+        {hud((seat) => ({
+          value: hp[seat],
+          bar: (
+            <div className="snowball-hp" style={{ '--seat': COLOR[seat] } as React.CSSProperties}
+              role="meter" aria-valuemin={0} aria-valuemax={HP} aria-valuenow={hp[seat]} aria-label={`${names[seat] ?? room.seatNames[seat]} 체력`}>
               {Array.from({ length: HP / 5 }, (_, i) => <i key={i} className={i * 5 < hp[seat] ? 'on' : undefined} />)}
             </div>
+          ),
+        }), (
+          <div className={`snowball-wind${wind < 0 ? ' left' : ''}`} aria-hidden="true">{/* 읽어 주는 글은 판의 aria-label에 있다 */}
+            {wind === 0 ? '바람 없음' : `바람 ${Math.abs(wind)}`}
+            {wind !== 0 && <svg viewBox="0 0 8 7" shapeRendering="crispEdges"><path d="M4 0h1v1h1v1h1v1h1v1h-1v1h-1v1h-1v1h-1v-2h-4v-3h4z" /></svg>}
           </div>
         ))}
-      </div>
-      <svg ref={svgRef} className={`snowball-board${ready ? ' ready' : ''}`} viewBox="0 0 1000 560" role="img" aria-label={`눈싸움 판. ${windText}`}
-        onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={() => setDrag(null)}>
-        {SCENE}
-        <g className="flakes" fill="#fff" style={{ '--drift': `${wind * 12}px` } as React.CSSProperties}>
-          {FLAKES.map((s, i) => <rect key={i} x={s.x} y={s.y} width={s.size} height={s.size} style={{ animationDelay: `${-(i % 12) * 0.35}s` }} />)}
-        </g>
-        {[0, 1].map((seat) => (
-          <Snowman key={seat} seat={seat} hurt={hitSeat === seat} out={!busy && hp[seat] === 0} active={!busy && room.playing && room.turn === seat} />
-        ))}
-        {aiming && (
-          <g fill={AIM} pointerEvents="none">
-            {/* 던질 방향과 세기(길이)만 보여준다. 어디에 떨어질지는 바람을 보고 짐작한다 */}
-            {Array.from({ length: Math.floor((pull * reach) / 16) }, (_, i) => {
-              const t = ((i + 1) * 16) / (pull * reach);
-              return <rect key={i} x={hand.x + (tip.x - hand.x) * t - 4} y={hand.y + (tip.y - hand.y) * t - 4} width={8} height={8} />;
-            })}
-            <rect x={tip.x - 8} y={tip.y - 8} width={16} height={16} />
-            {BALL(hand)}
-          </g>
-        )}
-        {trail && <polyline points={trail} fill="none" stroke="#5b7c9b" strokeWidth={6} strokeDasharray="6 12" />}
-        {ball && !landed && BALL(ball)}
-        {ball && landed && (
-          <g className="splat" style={{ transformOrigin: `${ball.x}px ${ball.y}px` }} fill="#fff" stroke={LINE} strokeWidth={3}>
-            {[0, 1, 2, 3, 4, 5, 6].map((k) => <rect key={k} x={ball.x + Math.cos(Math.PI * (1 + k / 6)) * 42 - 6} y={ball.y + Math.sin(Math.PI * (1 + k / 6)) * 42 - 6} width={12} height={12} />)}
-          </g>
-        )}
-        {hitSeat >= 0 && <text className="snowball-damage" x={X[hitSeat]} y={GROUND - 206} textAnchor="middle">-{shot!.damage}</text>}
-      </svg>
-      <div className="snowball-foot">
-        <strong role="status">{hint}</strong>
-        <div className="snowball-wind">
-          <span>{windText}</span>
-          <div className="cells" aria-hidden="true">
-            {Array.from({ length: 2 * MAX_WIND + 1 }, (_, i) => i - MAX_WIND).map((n) => (
-              <i key={n} className={n === 0 ? 'zero' : n * wind > 0 && Math.abs(n) <= Math.abs(wind) ? 'on' : undefined} />
-            ))}
-          </div>
-        </div>
+        <p className="snowball-hint" role="status">{hint}</p>
       </div>
       {!busy && children /* 결과 카드는 마지막 눈덩이를 다 본 뒤에 */}
     </div>

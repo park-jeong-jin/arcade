@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import type { OneCardTable } from '../hooks/useChat';
-import type { BoardProps } from './Board';
+import { Clock, RoundFlash, type BoardProps } from './Board';
+import { Coin, Dots } from './pixels';
 
-/** 원카드: 서버 OneCard의 뽑기·원카드 외치기 동작과 무늬 */
+/** 원카드: 서버 OneCard의 뽑기·원카드 외치기 동작과 무늬(♠ ♥ ♦ ♣) */
 const DRAW = -1;
 const CALL = -2;
-const SUITS = ['♠', '♥', '♦', '♣'];
 const SUIT_NAMES = ['스페이드', '하트', '다이아', '클로버'];
 const RANKS = ['', 'A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 const JOKER = 52;
@@ -21,30 +21,38 @@ const sortKey = (sort: Sort, card: number) => {
   return sort === 'suit' ? suit * 13 + rankOf(card) : rankOf(card) * 4 + suit;
 };
 
-/** 카드 앞면: 왼쪽 위·오른쪽 아래에 무늬, 가운데에 숫자. 조커(52 흑백, 53 컬러)는 모서리에 별, 가운데에 JOKER */
-function Card({ card }: { card: number }) {
+/** 무늬 그림(SUITS 순서)과 조커의 별 */
+const PIPS = [
+  ['...X...', '..XXX..', '.XXXXX.', 'XXXXXXX', 'XXXXXXX', '...X...', '..XXX..'],
+  ['.XX.XX.', 'XXXXXXX', 'XXXXXXX', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
+  ['...X...', '..XXX..', '.XXXXX.', 'XXXXXXX', '.XXXXX.', '..XXX..', '...X...'],
+  ['..XXX..', '..XXX..', 'XX.X.XX', 'XXXXXXX', 'XX.X.XX', '...X...', '..XXX..'],
+];
+const STAR = ['...X...', '...X...', 'XXXXXXX', '.XXXXX.', '..XXX..', '.XX.XX.', '.X...X.'];
+const PIP = { X: 'currentColor' };
+
+/** 카드 앞면: 왼쪽 위에 숫자, 아래에 도트 무늬. 조커(52 흑백, 53 컬러)는 별 */
+export function Card({ card }: { card: number }) {
   if (card >= JOKER) {
-    return (
-      <span className={`card joker ${card === JOKER ? 'mono' : 'color'}`} aria-label={card === JOKER ? '흑백 조커' : '컬러 조커'}>
-        <span className="corner">★</span>
-        <span className="pip">JOKER</span>
-        <span className="corner end">★</span>
-      </span>
-    );
+    return <span className={`card joker ${card === JOKER ? 'mono' : 'color'}`} role="img" aria-label={card === JOKER ? '흑백 조커' : '컬러 조커'}><b>조커</b><Dots rows={STAR} colors={PIP} /></span>;
   }
-  const suit = Math.floor(card / 13);
-  const rank = RANKS[rankOf(card)];
-  return (
-    <span className={`card${suit === 1 || suit === 2 ? ' red' : ''}`} aria-label={`${SUIT_NAMES[suit]} ${rank}`}>
-      <span className="corner">{SUITS[suit]}</span>
-      <span className="pip">{rank}</span>
-      <span className="corner end">{SUITS[suit]}</span>
-    </span>
-  );
+  const suit = Math.floor(card / 13), rank = RANKS[rankOf(card)];
+  return <span className={`card${suit === 1 || suit === 2 ? ' red' : ''}`} role="img" aria-label={`${SUIT_NAMES[suit]} ${rank}`}><b>{rank}</b><Dots rows={PIPS[suit]} colors={PIP} /></span>;
 }
 
-/** 원카드 판: 가운데 더미와 바닥, 아래 내 손패. 낼 수 있는 카드만 떠오르고, 7을 내면 바꿀 무늬를 고른다 */
-export default function CardTable({ room, table, canMove, canCall, onMove, children }: BoardProps & { table: OneCardTable; canCall: boolean }) {
+/** 지금 낼 수 있는 카드 안내. 숫자 뒤의 을/를은 읽는 소리(십, 삼, 육 …)를 따른다 */
+function wanted({ top, suit, penalty }: OneCardTable) {
+  if (penalty > 0) return `공격 +${penalty}! 공격 카드로 막거나 ${penalty}장 먹기`;
+  if (suit < 0) return '아무 카드나 내세요';
+  const rank = rankOf(top);
+  return rank === 0 ? `${SUIT_NAMES[suit]}를 내세요` : `${SUIT_NAMES[suit]}나 ${RANKS[rank]}${[3, 6, 7, 8, 10].includes(rank) ? '을' : '를'} 내세요`;
+}
+
+/**
+ * 원카드 판: 초록 천 위에 더미(누르면 뽑기), 바닥 카드, 원카드 버튼, 아래에 내 손패. 낼 수 있는 카드만 떠오르고, 7을 내면 바꿀 무늬를 고른다.
+ * auto는 시간이 지나면 벌어질 일, note는 카드를 낼 때가 아닐 때의 안내
+ */
+export default function CardTable({ room, table, canMove, canCall, onMove, auto, note, children }: BoardProps & { table: OneCardTable; canCall: boolean; auto?: string; note: string | null }) {
   const [seven, setSeven] = useState<number | null>(null); // 무늬를 고르는 중인 7
   useEffect(() => { if (!canMove) setSeven(null); }, [canMove]); // 시간이 끝나 차례가 넘어가면 닫는다
   const [sort, setSort] = useState<Sort>(() => {
@@ -55,43 +63,40 @@ export default function CardTable({ room, table, canMove, canCall, onMove, child
   const playable = new Set(table.playable);
   const play = (card: number) => (rankOf(card) === 7 ? setSeven(card) : onMove(card));
   const changed = rankOf(table.top) === 7 || table.top >= JOKER; // 무늬를 따로 보여줄 때
+  const seated = room.me >= 0 && table.counts[room.me] > 0;
   return (
-    <div className="card-table">
-      <div className="felt">
-        <div className="piles">
-          <div className="pile" aria-label={`남은 카드 ${table.deck}장`}>
-            <span className="card back" />
-            <small>{table.deck}</small>
+    <div className="stage one">
+      {/* 외치면 누가 외쳤는지, 벌칙이면 누가 받는지 크게 */}
+      <RoundFlash n={table.calls} mine={table.event?.seat === room.me} text={table.event ? `${room.players[table.event.seat] ?? ''} ${table.event.text}` : ''} />
+      <div className="one-top">
+        <span className="tag">{table.clockwise ? '↻ 정방향' : '↺ 역방향'}</span>
+        <div className="stage-clock"><Clock room={room} auto={auto} /></div>
+        {room.me >= 0 ? (
+          <div className="hand-sort" role="radiogroup" aria-label="손패 정렬">
+            {(Object.keys(SORTS) as Sort[]).map((s) => (
+              <button key={s} type="button" role="radio" aria-checked={sort === s}
+                onClick={() => { setSort(s); localStorage.setItem(SORT_KEY, s); }}>{SORTS[s]}</button>
+            ))}
           </div>
-          {/* key로 카드가 바뀔 때마다 내려앉는 애니메이션을 다시 시작한다 */}
-          <div key={table.top + ':' + room.moves.length} className="pile discard"><Card card={table.top} /></div>
-        </div>
-        <div className="status">
-          {changed && (
-            <span className={`chip suit${table.suit === 1 || table.suit === 2 ? ' red' : ''}`}>
-              {table.suit < 0 ? '아무 무늬' : `${SUITS[table.suit]} ${SUIT_NAMES[table.suit]}`}
-            </span>
-          )}
-          {table.penalty > 0 && <span className="chip attack">공격 +{table.penalty}</span>}
-          <span className="chip" title="진행 방향">{table.clockwise ? '↻ 정방향' : '↺ 역방향'}</span>
-        </div>
-        {table.event && (
-          <p className="event"><i className={`swatch m${table.event.seat}`} />{room.players[table.event.seat]} {table.event.text}</p>
-        )}
+        ) : <span />}
       </div>
-
-      {/* 원카드 버튼은 게임 중 늘 켜져 있어 눈치껏 누른다. 아무도 한 장이 아닐 때 누르면 내가 한 장 벌칙 */}
-      {canCall && <button type="button" className="one-call" onClick={() => onMove(CALL)}>원카드!</button>}
-
-      {room.me >= 0 && (
-        <div className="hand-sort" role="radiogroup" aria-label="손패 정렬">
-          {(Object.keys(SORTS) as Sort[]).map((s) => (
-            <button key={s} type="button" role="radio" aria-checked={sort === s}
-              onClick={() => { setSort(s); localStorage.setItem(SORT_KEY, s); }}>{SORTS[s]}</button>
-          ))}
+      <div className="one-piles">
+        <button type="button" className="one-deck" disabled={!canMove} onClick={() => onMove(DRAW)}>
+          <span className="card back" />
+          <span className="tag">{canMove ? (table.penalty > 0 ? `${table.penalty}장 먹기` : '한 장 뽑기') : '더미'} · {table.deck}장</span>
+        </button>
+        <div className="one-discard">
+          {/* key로 카드가 바뀔 때마다 내려앉는 애니메이션을 다시 시작한다 */}
+          <div key={table.top + ':' + room.moves.length}><Card card={table.top} /></div>
+          {changed && <span className={`one-suit${table.suit === 1 || table.suit === 2 ? ' red' : ''}`}>{table.suit < 0 ? '아무 무늬' : <><Dots rows={PIPS[table.suit]} colors={PIP} />{SUIT_NAMES[table.suit]}</>}</span>}
         </div>
-      )}
-      {room.me >= 0 ? (
+        {/* 원카드 버튼은 게임 중 늘 켜져 있어 눈치껏 누른다. 아무도 한 장이 아닐 때 누르면 내가 한 장 벌칙 */}
+        {canCall && <button type="button" className="big-button" onClick={() => onMove(CALL)}><Coin tone="red" /><span>원카드!</span></button>}
+      </div>
+      <p className={`tag one-note${table.penalty > 0 ? ' attack' : canMove ? ' mine' : ''}`} role="status">
+        {canMove ? wanted(table) : note ?? (table.penalty > 0 ? `공격 +${table.penalty}` : table.event ? `${room.players[table.event.seat] ?? ''} ${table.event.text}` : '')}
+      </p>
+      {seated ? (
         <div className={canMove ? 'hand my-turn' : 'hand'} aria-label="내 손패">
           {hand.map((card) => (
             <button key={card} type="button" className={playable.has(card) ? 'playable' : undefined}
@@ -100,22 +105,15 @@ export default function CardTable({ room, table, canMove, canCall, onMove, child
             </button>
           ))}
         </div>
-      ) : (
-        <p className="hand-note">관전 중에는 각자의 손패가 보이지 않아요</p>
-      )}
-      {room.me >= 0 && room.playing && table.counts[room.me] > 0 && (
-        <button type="button" className="draw primary" disabled={!canMove} onClick={() => onMove(DRAW)}>
-          {table.penalty > 0 ? `${table.penalty}장 먹기` : '한 장 뽑기'}
-        </button>
-      )}
+      ) : <p className="hand-note">{room.me < 0 && '관전 중에는 각자의 손패가 보이지 않아요'}</p>}
 
       {seven !== null && (
         <div className="suit-picker" role="dialog" aria-label="바꿀 무늬">
           <p>어떤 무늬로 바꿀까요?</p>
           <div>
-            {SUITS.map((s, i) => (
-              <button key={s} type="button" className={i === 1 || i === 2 ? 'red' : undefined} aria-label={SUIT_NAMES[i]}
-                onClick={() => { onMove((i + 1) * 100 + seven); setSeven(null); }}>{s}</button>
+            {SUIT_NAMES.map((name, i) => (
+              <button key={name} type="button" className={i === 1 || i === 2 ? 'red' : undefined} aria-label={name}
+                onClick={() => { onMove((i + 1) * 100 + seven); setSeven(null); }}><Dots rows={PIPS[i]} colors={PIP} /></button>
             ))}
           </div>
           <button type="button" className="plain" onClick={() => setSeven(null)}>취소</button>

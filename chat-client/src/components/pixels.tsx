@@ -29,6 +29,9 @@ const TONES = {
   g: ['#2f9e44', '#8ce99a', '#1f7032'],
   p: ['#7048e8', '#b197fc', '#4c2bb0'],
   block: ['#8a5a30', '#b98350', '#64401f'],
+  red: ['#f03e3e', '#ff8787', '#c92a2a'], // 큰 버튼과 20칩
+  blue: ['#4263eb', '#7f95f5', '#2f49b8'],
+  gold: ['#ffd43b', '#ffe98a', '#e0a800'],
 };
 export type Tone = keyof typeof TONES;
 
@@ -49,3 +52,26 @@ export const Disc = memo(function Disc({ r, tone }: { r: number; tone: Tone }) {
 export const Stone = ({ tone, className = '' }: { tone: Tone; className?: string }) => (
   <svg className={`stone${className}`} viewBox="-30 -30 60 60" aria-hidden="true"><Disc r={30} tone={tone} /></svg>
 );
+
+/** 돌과 같은 원판을 HTML 안에 크게. 버튼과 칩에 쓴다 */
+export const Coin = ({ tone }: { tone: Tone }) => <svg viewBox="-58 -58 116 116" aria-hidden="true" shapeRendering="crispEdges"><Disc r={58} tone={tone} /></svg>;
+
+/** 글자로 그린 도트 그림. colors에 없는 글자는 빈칸 */
+export const Dots = memo(function Dots({ rows, colors, className }: { rows: string[]; colors: Record<string, string>; className?: string }) {
+  return (
+    <svg className={className} viewBox={`0 0 ${rows[0].length} ${rows.length}`} aria-hidden="true" shapeRendering="crispEdges">
+      {toPaths(rows.map((row) => [...row].map((c) => colors[c] ?? null)), 0, 0, 1)}
+    </svg>
+  );
+});
+
+const HEAD = ['..KKKKKKKK..', '.KLCCCCCCCK.', 'KLCCCCCCCCCK', 'KCCCCCCCCCCK', 'KCCKKCCKKCCK', 'KCCKKCCKKCCK', 'KCCCCCCCCCCK'];
+const CHIN = ['.KDDDDDDDDK.', '..KKKKKKKK..'];
+const FACES = {
+  smile: [...HEAD, 'KCCKCCCCKCCK', 'KDCCKKKKCCDK', ...CHIN],
+  sad: [...HEAD, 'KCCCKKKKCCCK', 'KDCKCCCCKCDK', ...CHIN],
+  mask: ['..KKKKKKKK..', '.KLCCCCCCCK.', 'KLCCCCCCCCCK', 'KKKKKKKKKKKK', 'KRRWWRRWWRRK', 'KRRRWRRWRRRK', 'KKRRRKKRRRKK', 'KCKKKCCKKKCK', 'KDCKKKKKKCDK', ...CHIN],
+};
+const SKIN = { K: '#191f28', C: 'currentColor', L: 'color-mix(in srgb, currentColor 60%, #fff)', D: 'color-mix(in srgb, currentColor 72%, #000)', W: '#fff', R: '#be123c' };
+/** 자리 색(.m0~.m5) 얼굴. mask는 공개된 라이어 */
+export const Face = ({ seat, mood = 'smile' }: { seat: number; mood?: keyof typeof FACES }) => <Dots className={`face-dots m${seat}`} rows={FACES[mood]} colors={SKIN} />;

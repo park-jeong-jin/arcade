@@ -119,6 +119,23 @@ const ICONS: Record<GameType, ReactNode> = {
     <rect x={13} y={5} width={8.5} height={14} rx={1.5} fill="currentColor" fillOpacity={0.25} />
     <path d="M6.75 9.5l1.9 2.5-1.9 2.5L4.85 12zM17.25 9.5l1.9 2.5-1.9 2.5-1.9-2.5z" fill="currentColor" stroke="none" />
   </>,
+  TENSEC: <>
+    <circle cx={12} cy={13.5} r={8} fill="currentColor" fillOpacity={0.25} />
+    <path d="M12 13.5V9M9.5 2.5h5M12 2.5v3M18.5 6.5l1.5 1.5" />
+  </>,
+  SEQUENCE: <>
+    {[4, 10, 16].flatMap((y) => [4, 10, 16].map((x) => (
+      <rect key={`${x}${y}`} x={x} y={y} width={4} height={4} rx={0.8} strokeWidth={1.4} fill={['44', '1010', '1610'].includes(`${x}${y}`) ? 'currentColor' : 'none'} />)))}
+  </>,
+  LIAR: <>
+    <path d="M3 6c3 1.5 6 1.5 9 0 3 1.5 6 1.5 9 0 0 8-3 13-9 15C6 19 3 14 3 6z" fill="currentColor" fillOpacity={0.25} />
+    <path d="M7 11.5c1-1 2.4-1 3.4 0M13.6 11.5c1-1 2.4-1 3.4 0M9 16.5c2-1.4 4-1.4 6 0" strokeWidth={1.6} />
+  </>,
+  BLACKJACK: <>
+    <rect x={3} y={4.5} width={10} height={14} rx={1.5} fill={W} transform="rotate(-8 8 11.5)" />
+    <rect x={10.5} y={5.5} width={10} height={14} rx={1.5} fill={W} transform="rotate(6 15.5 12.5)" />
+    <path d="M15.5 8.6c1.8 2 3 3 3 4.4a1.6 1.6 0 0 1-3 .8 1.6 1.6 0 0 1-3-.8c0-1.4 1.2-2.4 3-4.4zM15.5 13.5V16" fill="currentColor" strokeWidth={1} />
+  </>,
   ARROWS: <>
     <path d="M12 3l5 5.5h-3V13h-4V8.5H7z" fill="currentColor" fillOpacity={0.25} />
     <path d="M7 16.5l-3 2.5 3 2.5M17 16.5l3 2.5-3 2.5M4 19h5M15 19h5" />
@@ -133,9 +150,9 @@ const ICONS: Record<GameType, ReactNode> = {
 /** 게임 분류. 고르는 창에 분류도 게임도 여기 적은 순서대로(재밌는 것부터) 보여준다. Record라서 게임을 추가하면 분류를 정하지 않으면 타입 오류가 난다 */
 const CATEGORIES = ['파티', '아케이드', '순발력', '1:1 보드', '추리'] as const;
 const CATEGORY: Record<GameType, (typeof CATEGORIES)[number]> = {
-  RANDOM: '파티', DRAW: '파티', YACHT: '파티', ONECARD: '파티', QUIZ: '파티', PAIRS: '파티', COLORMIX: '파티', SNAKES: '파티', BINGO: '파티',
+  RANDOM: '파티', DRAW: '파티', YACHT: '파티', ONECARD: '파티', QUIZ: '파티', LIAR: '파티', BLACKJACK: '파티', PAIRS: '파티', SEQUENCE: '파티', COLORMIX: '파티', SNAKES: '파티', BINGO: '파티',
   ALKKAGI: '아케이드', PLANETS: '아케이드', TERRITORY: '아케이드', SNOWBALL: '아케이드', TOWER: '아케이드', SHELL: '아케이드',
-  SUM10: '순발력', TYPING: '순발력', ARROWS: '순발력', REACTION: '순발력', MATH: '순발력',
+  SUM10: '순발력', TYPING: '순발력', ARROWS: '순발력', REACTION: '순발력', TENSEC: '순발력', MATH: '순발력',
   OMOK: '1:1 보드', OTHELLO: '1:1 보드', DOTS: '1:1 보드', TICTACTOE: '1:1 보드',
   BASEBALL: '추리', UPDOWN: '추리',
 };

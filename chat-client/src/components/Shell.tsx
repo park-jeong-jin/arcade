@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ShellCups, ShellStep } from '../hooks/useChat';
 import type { BoardProps } from './Board';
 import { Forest, Squirrel } from './Squirrel';
@@ -37,7 +37,7 @@ export default function ShellBoard({ room, cups: c, canMove, onMove, children }:
   const { count } = c;
   const base = useMemo(() => performance.now(), [c]); // 이 상태를 받은 시각. inMs는 여기서부터 센다
   const [now, setNow] = useState(base);
-  const [mine, setMine] = useState<{ round: number; slot: number } | null>(null);
+  const [mine, setMine] = useState<{ round: number; slots: number[] }>({ round: 0, slots: [] });
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const fieldRef = useRef<HTMLDivElement>(null);
   const { w, spots } = useMemo(() => shellLayout(count), [count]);
@@ -70,12 +70,14 @@ export default function ShellBoard({ room, cups: c, canMove, onMove, children }:
       const el = refs.current[slots.indexOf(to)];
       const [a, b, home] = [spots[from], spots[target], spots[to]];
       const dx = ((b.x - a.x) / 100) * field.width, dy = ((b.y - a.y) / 100) * field.height, far = Math.hypot(dx, dy);
+      // 앞뒤는 움직이는 내내 그대로 둔다. 똑같이 생긴 둘이 겹친 채 앞뒤가 바뀌면 지나간 것과 되돌아간 것이 거꾸로 보인다
+      const zIndex = Math.round(Math.max(a.y, b.y)) + (dx > 0 ? 1 : 0); // 오른쪽으로 가는 쪽이 아래로 휘니 앞
       const side = Math.min(1, (field.height * 0.3) / (far * 0.5)); // 먼 길은 판 밖으로 나가지 않게 덜 휜다
       el?.animate(Array.from({ length: 17 }, (_, i) => {
         const [go, off] = path(i / 16);
         const x = clampTo(a.x + ((dx * go - dy * off * side) / field.width) * 100, w / 2, 100 - w / 2);
         const y = clampTo(a.y + ((dy * go + dx * off * side) / field.height) * 100, 30, 98);
-        return { translate: `${((x - home.x) / 100) * field.width}px ${((y - home.y) / 100) * field.height}px`, zIndex: Math.round(y) }; // 앞에 있는 쪽이 앞에 보인다
+        return { translate: `${((x - home.x) / 100) * field.width}px ${((y - home.y) / 100) * field.height}px`, zIndex };
       }), { duration: s.moveMs, easing: 'cubic-bezier(.3, .15, .7, .85)' });
       const hops = 2, lean = Math.sign(dx) * 4;
       el?.querySelector('.squirrel-body')?.animate([{ transform: 'scaleY(.94)' }, { transform: `translateY(-10%) rotate(${lean}deg)` }, { transform: 'scaleY(.94)' }],
@@ -86,22 +88,24 @@ export default function ShellBoard({ room, cups: c, canMove, onMove, children }:
       const to = g[(j + 1) % g.length];
       run(to, from, to, (u) => [u, bend * Math.sin(Math.PI * u)]);
     }));
-    s.fake.forEach((g) => g.forEach((from, j) => run(from, from, g[1 - j], (u) => [0.42 * Math.sin(Math.PI * u), bend * Math.sin(2 * Math.PI * u)])));
+    // 페이크는 둘 다 보일 만큼만 다가갔다가 온 길로 돌아간다. 더 다가가면 자리를 바꾼 것과 구별이 안 된다
+    s.fake.forEach((g) => g.forEach((from, j) => run(from, from, g[1 - j], (u) => [0.3 * Math.sin(Math.PI * u), bend * Math.sin(Math.PI * u)])));
   }, [k]); // eslint-disable-line react-hooks/exhaustive-deps
   const reveal = phase === 'reveal';
   // 도토리를 든 다람쥐. 공개 때는 모두 제자리(다람쥐 i = 자리 i)라 정답 자리가 곧 다람쥐
-  const holder = reveal ? c.lastBall : c.ball;
-  const showAcorn = phase === 'show' || (reveal && c.lastBall >= 0);
-  const picked = mine && mine.round === c.round ? mine.slot : -1;
-  const last = reveal && c.lastBall >= 0 ? c.lastPicks[room.me] : undefined;
-  const gain = reveal && room.me >= 0 ? c.lastGains[room.me] ?? 0 : 0;
+  const holders = reveal ? c.lastBalls : phase === 'show' ? c.balls : [];
+  const picked = mine.round === c.round ? mine.slots : [];
+  const last = reveal ? c.lastPicks[room.me] : undefined; // 첫 라운드 전과 관전 중에는 없다
+  const gains = (reveal && c.lastGains[room.me]) || [];
+  const gain = gains.reduce((a, b) => a + b, 0);
   const left = Math.ceil(((room.turnMs ?? 0) - (now - base)) / 1000);
   const chosen = c.picked.filter(Boolean).length;
   const players = names.filter((n) => n !== null).length;
-  const choose = canMove && phase === 'pick' && picked < 0;
-  const status = reveal ? (c.lastBall < 0 ? '도토리를 잘 보세요' : last === undefined || room.me < 0 ? '이 다람쥐였어요' : gain > 0 ? `찾았어요! +${gain}점` : last < 0 ? '못 골랐어요' : '아니었어요')
+  const many = c.balls.length > 1;
+  const choose = canMove && phase === 'pick' && picked.length < c.balls.length;
+  const status = reveal ? (c.lastBalls.length === 0 ? '도토리를 잘 보세요' : last === undefined ? '이 다람쥐였어요' : gain > 0 ? `${many ? `${gains.filter((g) => g > 0).length}개 ` : ''}찾았어요! +${gain}점` : last.length === 0 ? '못 골랐어요' : '아니었어요')
     : phase === 'show' ? '도토리를 잘 보세요' : phase === 'lower' ? '숨겼어요!' : phase === 'shuffle' ? '섞는 중…'
-    : picked >= 0 || !canMove ? `기다리는 중… (${chosen}/${players}명 고름)` : `도토리를 가진 다람쥐를 고르세요 · ${Math.max(0, left)}초`;
+    : !choose ? `기다리는 중… (${chosen}/${players}명 고름)` : `도토리를 가진 다람쥐를 고르세요${many ? ` ${picked.length}/${c.balls.length}` : ''} · ${Math.max(0, left)}초`;
   return (
     <div className="shell-area">
       <p className={`shell-status${gain > 0 ? ' good' : ''}`} role="status">
@@ -113,17 +117,20 @@ export default function ShellBoard({ room, cups: c, canMove, onMove, children }:
         {Array.from({ length: count }, (_, n) => {
           const slot = reveal ? n : slots[n];
           const at = spots[slot];
-          const pickers = reveal ? c.lastPicks.flatMap((p, i) => (p === slot && names[i] ? [`${names[i]}${c.lastGains[i] ? ` +${c.lastGains[i]}` : ''}`] : [])) : [];
+          const pickers = reveal ? c.lastPicks.flatMap((p, i) => { const g = c.lastGains[i][p.indexOf(slot)]; return p.includes(slot) && names[i] ? [<span key={i}><i className={`swatch m${i}`} /><b>{names[i]}</b>{g ? ` +${g}` : ''}</span>] : []; }) : [];
           return (
-            <button key={n} ref={(el) => { refs.current[n] = el; }} type="button" disabled={!choose} aria-label={`${slot + 1}번 다람쥐`}
-              className={`squirrel${picked === slot && !reveal ? ' mine' : ''}${reveal && c.lastBall === slot ? ' right' : ''}${showAcorn && n === holder ? ' holding' : ''}`}
-              style={{ left: `${at.x}%`, top: `${at.y}%`, zIndex: Math.round(at.y) + (pickers.length ? 100 : 0) }}
-              onClick={() => { setMine({ round: c.round, slot }); onMove(slot); }}>
+            <Fragment key={n}>
+            <button ref={(el) => { refs.current[n] = el; }} type="button" disabled={!choose || picked.includes(slot)} aria-label={`${slot + 1}번 다람쥐`}
+              className={`squirrel${picked.includes(slot) && !reveal ? ' mine' : ''}${reveal && holders.includes(slot) ? ' right' : ''}${holders.includes(n) ? ' holding' : ''}`}
+              style={{ left: `${at.x}%`, top: `${at.y}%`, zIndex: Math.round(at.y) }}
+              onClick={() => { setMine({ round: c.round, slots: [...picked, slot] }); onMove(slot); }}>
               <div className="squirrel-body">
-                <Squirrel acorn={showAcorn && n === holder} />
+                <Squirrel acorn={holders.includes(n)} />
               </div>
-              {pickers.length > 0 && <span className="squirrel-pick">{pickers.join(', ')}</span>}
             </button>
+            {/* 다람쥐 밖에 둬야 옆 다람쥐의 후광에 가리지 않는다 */}
+            {pickers.length > 0 && <span className={`squirrel-pick${holders.includes(slot) ? ' right' : ''}`} style={{ left: `${at.x}%`, top: `min(${at.y}%, calc(100% - 26px))` }}>{pickers}</span>}
+            </Fragment>
           );
         })}
       </div>

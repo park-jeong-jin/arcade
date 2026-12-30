@@ -80,11 +80,14 @@ export default function Sentence({ room, canType, onType, children }: {
           onPaste={(e) => e.preventDefault()} onDrop={(e) => e.preventDefault()} />
         {room.playing && room.turnMs !== null && <Countdown room={room} ms={room.turnMs} />}
       </div>
-      {math ? missed && <p className="type-hint">틀렸어요. 다시 계산해보세요</p>
-        : (wrong || typo) && <p className="type-hint">오타가 있어요. 빨간 글자를 고쳐주세요</p>}
-      {/* 라운드마다 먼저 친 사람(moves). 암산은 답까지 */}
-      <RoundFlash n={round} mine={room.moves[round - 1] === room.me}
-        text={`${room.moves[round - 1] >= 0 ? `${room.players[room.moves[round - 1]] ?? '(나감)'} +1점` : '시간 끝'}${math && room.answer ? ` · ${room.answer}` : ''}`} />
+      {/* 쉬는 시간 없이 다음 문제가 나오니, 결과는 문제를 가리지 않게 입력칸 아래 줄에 띄운다 */}
+      <div className="type-note">
+        {math ? missed && <p className="type-hint">틀렸어요. 다시 계산해보세요</p>
+          : (wrong || typo) && <p className="type-hint">오타가 있어요. 빨간 글자를 고쳐주세요</p>}
+        {/* 라운드마다 먼저 친 사람(moves). 암산은 답까지 */}
+        <RoundFlash n={round} mine={room.moves[round - 1] === room.me}
+          text={`${room.moves[round - 1] >= 0 ? `${room.players[room.moves[round - 1]] ?? '(나감)'} +1점` : '시간 끝'}${math && room.answer ? ` · ${room.answer}` : ''}`} />
+      </div>
       {children}
     </div>
   );

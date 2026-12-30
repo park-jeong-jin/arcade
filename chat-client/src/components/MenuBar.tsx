@@ -60,7 +60,7 @@ export default function MenuBar({ username, status, onRename }: Props) {
               localStorage.setItem(SOUND_KEY, e.target.checked ? 'on' : 'off');
               if (e.target.checked) beep();
             }} />
-            다른 창을 볼 때 내 차례를 소리로 알리기
+            소리 (다른 창을 볼 때 내 차례 알림, 화살표 효과음)
           </label>
         </form>
       </dialog>

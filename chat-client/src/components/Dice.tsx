@@ -25,9 +25,13 @@ interface Props {
   /** speed는 놓는 순간 포인터의 빠르기(px/ms) */
   onRelease: (speed: number) => void;
   onCancel: () => void;
+  /** 쥐고 있는 동안의 포인터 자리. area 안에서의 비율이라 화면 크기가 달라도 같은 곳을 가리킨다 (판 밖이면 0~1을 벗어난다) */
+  onGrip?: (at: Point) => void;
+  /** 남이 쥐고 있는 자리(onGrip이 준 값). 있으면 그 손을 따라 흔들리고, 놓은 방향으로 던져진다 */
+  hand?: React.MutableRefObject<Point | null>;
 }
 
-const SIDE = 56; // CSS의 .die 크기
+const SIDE = 48; // CSS의 .die 크기
 /** 눈마다 3x3 자리(0~8)에 찍는 점 */
 const PIPS = [[4], [0, 8], [0, 4, 8], [0, 2, 6, 8], [0, 2, 4, 6, 8], [0, 2, 3, 5, 6, 8]];
 /** 그 눈이 앞으로 오게 하는 회전. CSS의 .face.f1~f6 배치와 짝 */
@@ -68,8 +72,8 @@ function rattle(held: Die[], palm: Point, radius: number, wild: number, seconds:
       }
       for (let j = 0; j < i; j++) { // 주사위끼리. 높이까지 쳐서 위로 넘어가기도 한다
         const e = held[j], dx = d.x - e.x, dy = d.y - e.y, dh = d.h - e.h, gap = Math.hypot(dx, dy, dh) || 1;
-        if (gap >= 42) continue;
-        const nx = dx / gap, ny = dy / gap, nh = dh / gap, push = (42 - gap) / 2;
+        if (gap >= 36) continue;
+        const nx = dx / gap, ny = dy / gap, nh = dh / gap, push = (36 - gap) / 2;
         d.x += nx * push; d.y += ny * push;
         e.x -= nx * push; e.y -= ny * push;
         const closing = (d.v.x - e.v.x) * nx + (d.v.y - e.v.y) * ny + (d.vh - e.vh) * nh;
@@ -139,7 +143,7 @@ function toss(from: Die[], v: Point, spread: number, box: Box, low: number): Ste
       if (x !== d.x) { d.x = x; d.vx *= -0.7; if (!d.flat) roll(d, d.up ? 300 : 0); }
       if (y !== d.y) { d.vy = y === box.b && !d.inside ? -Math.max(700, d.vy * 0.6) : d.vy * -0.7; d.y = y; if (!d.flat) roll(d, d.up ? 300 : 0); }
     }
-    const size = Math.min(GAP + 5, 40 + n); // 손안에서는 붙어 있었으니 조금씩 벌어지게 한다
+    const size = Math.min(GAP + 5, 34 + n); // 손안에서는 붙어 있었으니 조금씩 벌어지게 한다
     all.forEach((d, i) => {
       for (let j = 0; j < i; j++) {
         const e = all[j], dx = d.x - e.x, dy = d.y - e.y, gap = Math.hypot(dx, dy, d.h - e.h), side = Math.hypot(dx, dy) || 1;
@@ -218,18 +222,24 @@ export default function Dice(props: Props) {
       const fresh = p.roll !== null && p.roll.id !== thrown.current;
       if (fresh) thrown.current = p.roll!.id;
       const box = { l: a.left + SIDE / 2 - cx, r: a.right - SIDE / 2 - cx, t: a.top + SIDE / 2 - cy, b: Math.max(a.bottom, s.bottom) - SIDE / 2 - cy };
+      const far = p.hand?.current;
+      if (far) { // 띄엄띄엄 오는 남의 손을 부드럽게 따라간다
+        const to = { x: a.left + far.x * a.width, y: a.top + far.y * a.height }, o = grip.current ?? to, dt = Math.max(1, now - before);
+        const x = o.x + (to.x - o.x) * ease, y = o.y + (to.y - o.y) * ease;
+        grip.current = { x, y, vx: (x - o.x) / dt, vy: (y - o.y) / dt, at: now, held: false };
+      }
       const g = grip.current;
       if (g?.held && now - g.at > 60) { g.vx *= 0.8; g.vy *= 0.8; } // 멈춘 채 쥐고 있으면 빠르기도 잦아든다
       const speed = g ? Math.hypot(g.vx, g.vy) : 0;
       // 빼둔 것은 작은 눈부터. 같은 눈이면 번호 순서
       const row = p.kept && p.roll ? [...Array(count).keys()].filter((i) => p.kept![i]).sort((i, j) => p.roll!.values[i] - p.roll!.values[j] || i - j) : [];
       if (p.shaking && !still.matches) {
-        const held = dice.current.filter((_, i) => i < count && !p.kept?.[i]), radius = count > 1 ? 30 + held.length * 5 : 20, m = radius * 0.7;
+        const held = dice.current.filter((_, i) => i < count && !p.kept?.[i]), radius = count > 1 ? 26 + held.length * 4 : 17, m = radius * 0.7;
         const palm = g ? { x: clamp(g.x - cx, box.l + m, box.r - m), y: clamp(g.y - cy, box.t + m, box.b - m) } : { x: 0, y: 0 };
         rattle(held, palm, radius, 1 + Math.min(0.9, speed * 0.6), Math.min(0.05, (now - before) / 1000));
       }
       // 손: 한 개면 가운데, 여러 개면 한 움큼으로 모인다
-      const hand = (i: number) => ({ x: (i - (count - 1) / 2) * 44, y: count > 1 ? (i % 2 ? -14 : 14) : 0 });
+      const hand = (i: number) => ({ x: (i - (count - 1) / 2) * 38, y: count > 1 ? (i % 2 ? -12 : 12) : 0 });
       for (let i = 0; i < count; i++) dice.current[i] ??= { ...hand(i), h: 14, tilt: 1, face: 1, spot: { x: 0.5, y: 0.5 }, fly: null, v: { x: 0, y: 0 }, vh: 0, w: [1, 1, 0, 0], rot: new DOMMatrix() };
       const low = Math.min(a.bottom, s.top) - SIDE / 2 - cy, wide = box.r - box.l, tall = low - box.t; // 손이 있는 자리에는 멈추지 않는다
       if (fresh) {
@@ -281,9 +291,15 @@ export default function Dice(props: Props) {
         const pose = new DOMMatrix(`rotateX(${-16 * d.tilt}deg) rotateY(${14 * d.tilt}deg) ${spin} ${FACE[d.face - 1]}`);
         el.style.transform = `translate(${d.x}px, ${d.y}px)`;
         el.style.zIndex = p.shaking ? `${Math.round(d.h)}` : ''; // 튀어 오른 것이 위에 보인다
-        cube.style.transform = `translateY(${-d.h * 0.5}px) scale(${1 + d.h / 260}) perspective(600px) ${pose}`;
-        // 화면과 거의 수직인 면(f1~f6 순서)은 그리지 않는다. 보이는 폭은 2px도 안 되는데 GPU가 가는 줄로 잘못 그릴 수 있다. 28/600은 원근에서 면이 딱 서는 값
-        [pose.m33, -pose.m23, pose.m13, -pose.m13, pose.m23, -pose.m33].forEach((n, f) => { (cube.children[f] as HTMLElement).style.visibility = n > 28 / 600 + 0.03 ? '' : 'hidden'; });
+        cube.style.transform = `translateY(${-d.h * 0.5}px) scale(${1 + d.h / 700}) perspective(600px) ${pose}`;
+        // 화면과 거의 수직인 면(f1~f6 순서)은 그리지 않는다. 보이는 폭은 2px도 안 되는데 GPU가 가는 줄로 잘못 그릴 수 있다. SIDE/2/600은 원근에서 면이 딱 서는 값. 보이는 면은 왼쪽 위에서 오는 빛을 받는 만큼 세 단계로 밝다
+        const lit = (x: number, y: number, z: number) => -0.35 * x - 0.6 * y + 0.72 * z;
+        const front = lit(pose.m31, pose.m32, pose.m33), down = lit(pose.m21, pose.m22, pose.m23), right = lit(pose.m11, pose.m12, pose.m13);
+        [[pose.m33, front], [-pose.m23, -down], [pose.m13, right], [-pose.m13, -right], [pose.m23, down], [-pose.m33, -front]].forEach(([n, light], f) => {
+          const { style } = cube.children[f] as HTMLElement;
+          style.visibility = n > SIDE / 2 / 600 + 0.03 ? '' : 'hidden';
+          style.setProperty('--tone', light > 0.6 ? '#fff' : light > 0.2 ? '#e3e8ed' : '#c5cdd6');
+        });
         shadow.style.transform = `translate(${d.h * 0.25}px, ${8 + d.h * 0.45}px) scale(${1 + d.h / 200})`;
         shadow.style.opacity = `${0.42 - Math.min(0.26, d.h / 400)}`;
         if (i === 0 && tag.current) tag.current.style.transform = `translate(${goal.x}px, ${goal.y + (goal.y - 84 < box.t - 10 ? 84 : -84)}px)`;
@@ -302,7 +318,7 @@ export default function Dice(props: Props) {
   };
   const key = (e: React.KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
   return (
-    <div ref={slot} className={`dice${roll ? ' thrown' : ''}`} style={{ width: count > 1 ? 260 : 112 }}>
+    <div ref={slot} className={`dice${roll ? ' thrown' : ''}${shaking ? ' shaking' : ''}`} style={{ width: count > 1 ? 260 : 112 }}>
       <button type="button" className="dice-hold" disabled={disabled} aria-label={`${label ?? '주사위'}. 쥐고 흔들다 놓으면 던져요`}
         onPointerDown={(e) => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); grip.current = { x: e.clientX, y: e.clientY, vx: 0, vy: 0, at: performance.now(), held: true }; onHold(); }}
         onPointerMove={(e) => {
@@ -311,6 +327,8 @@ export default function Dice(props: Props) {
           if (!g?.held || t - g.at < 4) return;
           const f = Math.min(1, (t - g.at) / 40); // 40ms쯤의 평균 빠르기
           grip.current = { x: e.clientX, y: e.clientY, vx: g.vx + ((e.clientX - g.x) / (t - g.at) - g.vx) * f, vy: g.vy + ((e.clientY - g.y) / (t - g.at) - g.vy) * f, at: t, held: true };
+          const a = props.area.current?.getBoundingClientRect();
+          if (a) props.onGrip?.({ x: (e.clientX - a.left) / a.width, y: (e.clientY - a.top) / a.height });
         }}
         onPointerUp={drop} onLostPointerCapture={drop}
         onPointerCancel={() => { if (grip.current) grip.current.held = false; onCancel(); }} onBlur={() => { if (!grip.current?.held) onCancel(); }} /* 키보드로 쥔 것만. 포인터는 포커스를 잃어도 놓는 걸 받는다 */

@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import type { AlkkagiTable } from '../hooks/useChat';
 import type { BoardProps } from './Board';
-import { Disc, Stone, type Tone } from './pixels';
+import { Disc, type Tone } from './pixels';
 import { cursorColor, usePointers, type PointerProps } from './Pointer';
 
 const SIZE = 1000, R = 30, MAX_PULL = 240, STONES = 5; // 서버 Alkkagi.SIZE, R, MAX_PULL, STONES
 const C = SIZE / 2; // 판 중심. 중심에서 변까지도 C
 const FRAME_MS = 25; // 서버가 40fps로 기록한다
 const COOLDOWN_MS = 500; // 서버 Alkkagi.COOLDOWN_MS. 실시간 모드에서 한 번 튕긴 뒤 기다리는 시간
-const LINES = Array.from({ length: 17 }, (_, i) => ((i - 1.5) * SIZE) / 13); // 육각형은 0~1000보다 넓다. 판 모양으로 잘라 그린다
+const EDGE = 60, GRID = (C - EDGE) / 9; // 맨 바깥 줄은 변에서 EDGE 안쪽, 가운데까지 9칸이라 바둑판처럼 19줄. 서버 Alkkagi.GRID
 const CURSOR = ['#4263eb', '#e03131', '#2f9e44', '#7048e8']; // 자리마다 포인터. 관전자는 회색
 const STONE: Tone[] = ['b', 'w', 'g', 'p']; // 자리마다 돌 색 (흑, 백, 초록, 보라)
 
@@ -17,13 +17,17 @@ function polygon(n: number) {
   const normals = Array.from({ length: 2 * n }, (_, k) => Math.PI / 2 + (k * Math.PI) / n);
   const corner = C / Math.cos(Math.PI / (2 * n));
   const points = (grow: number) => normals.map((a) => {
-    const v = a + Math.PI / (2 * n);
-    return `${C + Math.cos(v) * (corner + grow)},${C + Math.sin(v) * (corner + grow)}`;
+    const v = a + Math.PI / (2 * n), r = corner * (1 + grow / C); // 변마다 grow만큼 바깥으로
+    return `${C + Math.cos(v) * r},${C + Math.sin(v) * r}`;
   }).join(' ');
   /** 판 밖으로 나간 거리. 안이면 음수 */
   const outside = (x: number, y: number) => Math.max(...normals.map((a) => (x - C) * Math.cos(a) + (y - C) * Math.sin(a))) - C;
   const extent = Math.max(...normals.map((a) => Math.abs(Math.cos(a + Math.PI / (2 * n))) * corner)); // 내 변을 아래로 돌려도 같다
-  return { points, outside, extent };
+  // 줄은 변과 나란하게: 육각형은 세 방향(촘촘해 보이지 않게 한 줄씩 건너), 나머지는 가로세로. 화점은 가운데와, 여섯 칸(육각형은 줄이 만나는 네 칸) 떨어진 곳
+  const lines = n === 3 ? [0, 60, 120] : [0, 90];
+  const dots = n === 3 ? [[C, C], ...normals.map((a) => [C + Math.cos(a) * 4 * GRID, C + Math.sin(a) * 4 * GRID])]
+    : [-6, 0, 6].flatMap((a) => [-6, 0, 6].map((b) => [C + a * GRID, C + b * GRID]));
+  return { points, outside, extent, lines, dots };
 }
 
 type Pull = { stone: number; dx: number; dy: number };
@@ -60,7 +64,7 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
   const [anim, setAnim] = useState<{ frames: number[][]; start: number } | null>(null);
   const [now, setNow] = useState(0);
   const seen = useRef<number | null | undefined>(undefined); // 처음 들어왔을 때 이미 있던 수는 재생하지 않는다
-  const realtime = room.rules.alkkagiMode === 1, together = room.rules.alkkagiMode === 2, turnMode = room.rules.alkkagiMode === 0;
+  const realtime = room.rules.alkkagiMode === 1, together = room.rules.alkkagiMode === 2;
   const [cooling, setCooling] = useState(false); // 실시간 모드에서 방금 튕겨 기다리는 중
   const [myLock, setMyLock] = useState<Pull | null>(null); // 라운드에서 정해 둔 내 수. 나만 흐리게 본다
 
@@ -135,6 +139,7 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
   };
   const cancelRef = useRef(cancel);
   cancelRef.current = cancel;
+  useEffect(() => { if (!ready) cancelRef.current(); }, [ready]); // 당기는 사이 시간이 끝났으면 다음 수로 넘어가지 않게
   useEffect(() => {
     if (!pull) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') cancelRef.current(); };
@@ -156,8 +161,6 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
     send({ x: p.x, y: p.y, stone: -1, dx: 0, dy: 0, on: true }, true);
   };
 
-  const seats = Array.from({ length: n }, (_, k) => (Math.max(me, 0) + k) % n); // 나부터
-  const left = Array.from({ length: n }, (_, o) => table.stones.filter((s) => s.owner === o && s.alive).length);
   const othersLocked = table.locked.filter((l, i) => l && i !== me).length;
   const color = (name: string) => cursorColor(names, name, CURSOR);
   const hint = pull ? (Math.hypot(pull.dx, pull.dy) < R ? '여기서 놓으면 취소돼요' : '놓으면 날아가요 · Esc나 오른쪽 클릭으로 취소')
@@ -165,30 +168,24 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
     : together ? (anim ? '' : me < 0 ? '수를 정하는 중' : locked ? '정했어요 · 다른 사람을 기다리는 중…'
       : `몰래 한 수를 정하세요${othersLocked ? ` · ${n === 2 ? '상대는' : `${othersLocked}명`} 정했어요` : ''}`)
     : realtime ? (cooling ? '장전 중…' : me >= 0 ? '아무 때나 내 돌을 당겼다 놓으세요' : '실시간 대결 중')
-    : anim ? '' : canMove ? '내 돌을 당겼다 놓으세요' : `${names[room.turn] ?? ''}님 차례`;
+    : anim ? '' : canMove ? '내 돌을 당겼다 놓으세요' : '';
 
   return (
     <div className={room.playing ? 'alkkagi' : 'alkkagi idle'}>
-      <p className={n > 2 ? 'alkkagi-status many' : 'alkkagi-status'} role="status">
-        {seats.map((seat, k) => {
-          const side = <span key={seat} className={turnMode && room.playing && room.turn === seat ? 'on' : undefined}
-            title={turnMode && room.playing && room.turn === seat ? '이 사람 차례' : undefined}>
-            <Stone tone={STONE[seat]} /> {names[seat] ?? room.seatNames[seat]}{seat === me && ' (나)'} · {left[seat]}
-          </span>;
-          return k === 0 ? [side, <strong key="hint">{hint}</strong>] : side;
-        })}
-      </p>
+      <p className="alkkagi-status" role="status">{hint}</p>
       <svg ref={svgRef} className={`alkkagi-board${realtime ? ' realtime' : ''}${ready ? ' ready' : ''}${pull ? ' pulling' : ''}`} viewBox={`${C - board.extent - 70} -70 ${2 * board.extent + 140} 1140`}
         onPointerMove={onMoveSvg} onPointerUp={onUp} onPointerCancel={cancel}
         onContextMenu={(e) => { if (pull) { e.preventDefault(); cancel(); } }}
         onPointerLeave={() => !pull && send({ x: 0, y: 0, stone: -1, dx: 0, dy: 0, on: false }, true)}>
-        <g ref={boardRef} transform={turnDeg ? `rotate(${turnDeg} ${C} ${C})` : undefined}>
+        {/* 판은 어느 자리에서 봐도 똑같은 모양이라 돌리지 않는다 */}
         <polygon points={board.points(10)} fill="#b7834a" stroke="#191f28" strokeWidth={8} />
         <polygon points={board.points(0)} fill="#e4b874" />
-        <g stroke="#a8743c" strokeWidth={3} shapeRendering="auto" clipPath="url(#alkkagi-board)">
-          {LINES.map((v) => <path key={v} d={`M${v} -200V${SIZE + 200}M-200 ${v}H${SIZE + 200}`} />)}
+        <g stroke="#a8743c" strokeWidth={2.5} shapeRendering="auto" clipPath="url(#alkkagi-board)">
+          {board.lines.map((deg) => <path key={deg} transform={`rotate(${deg} ${C} ${C})`} d={Array.from({ length: 17 }, (_, i) => i - 8).filter((i) => n !== 3 || i % 2 === 0).map((i) => `M-200 ${C + i * GRID}H${SIZE + 200}`).join('')} />)}
         </g>
-        {[5, 8, 11].flatMap((a) => [5, 8, 11].map((b) => <rect key={`${a}${b}`} x={LINES[a] - 7} y={LINES[b] - 7} width={14} height={14} fill="#7a4f2a" />))}
+        <polygon points={board.points(-EDGE)} fill="none" stroke="#7a4f2a" strokeWidth={5} shapeRendering="auto" />
+        {board.dots.map(([x, y]) => <rect key={`${x},${y}`} x={x - 7} y={y - 7} width={14} height={14} fill="#7a4f2a" />)}
+        <g ref={boardRef} transform={turnDeg ? `rotate(${turnDeg} ${C} ${C})` : undefined}>
         {table.blocks.map((b, i) => (
           <g key={`block-${i}`} pointerEvents="none" transform={`translate(${b.x} ${b.y}) rotate(${-turnDeg})`}><Disc r={b.r} tone="block" /></g>
         ))}
@@ -212,7 +209,7 @@ export default function AlkkagiBoard({ room, table, canMove, onShoot, children, 
         ))}
         </g>
         <defs>
-          <clipPath id="alkkagi-board"><polygon points={board.points(0)} /></clipPath>
+          <clipPath id="alkkagi-board"><polygon points={board.points(-EDGE)} /></clipPath>
         </defs>
       </svg>
       {!anim && children /* 결과 카드는 마지막 수를 다 본 뒤에 */}

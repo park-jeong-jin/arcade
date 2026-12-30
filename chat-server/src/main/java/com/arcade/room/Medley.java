@@ -21,7 +21,7 @@ class Medley {
     /** 한 판이 대개 1~2분 안에 끝나는 게임. 규칙의 longGames를 켜면 나머지도 나온다 */
     static final Set<GameType> SHORT = EnumSet.of(GameType.TYPING, GameType.MATH, GameType.REACTION, GameType.ARROWS, GameType.SUM10,
             GameType.SHELL, GameType.TOWER, GameType.PLANETS, GameType.TERRITORY, GameType.QUIZ, GameType.COLORMIX, GameType.UPDOWN,
-            GameType.TICTACTOE, GameType.SNOWBALL, GameType.ALKKAGI);
+            GameType.TICTACTOE, GameType.SNOWBALL, GameType.ALKKAGI, GameType.TENSEC, GameType.SEQUENCE);
 
     /**
      * 클라이언트가 그릴 상태. round는 지금까지 시작한 판 수, next는 쉬는 동안만 다음 게임, totals와 gains는 자리마다 점수 합과 지난 판에 얻은 점수.
@@ -60,19 +60,19 @@ class Medley {
             case TYPING, MATH, ARROWS -> 30;
             default -> 60;
         };
-        return new Rules(false, false, false, 20, 3, true, 3, seconds, 2, 25, 12, Alkkagi.TOGETHER, 1, false, Quiz.COMMON, false, false);
+        return new Rules(false, false, false, 20, 3, true, 3, seconds, 2, 25, 12, Alkkagi.TOGETHER, 1, false, Quiz.COMMON, false, false, 10, 1, 15, false);
     }
 
-    /** 자리마다 이번 판의 점수: 나보다 못한 사람 수. 비기면 서로 세지 않고, 기권하거나 나간 사람은 꼴찌다 */
+    /** 자리마다 이번 판의 점수: 나보다 못한 사람 수. 비기면 서로 세지 않고, 이긴 사람은 늘 1등(빙고는 줄이 적어도 부른 사람이 이긴다), 기권하거나 나간 사람은 꼴찌다 */
     static int[] points(Game match, int players, Set<Integer> quit) {
         List<Integer> scores = match.scores();
         List<Integer> ranks = match instanceof OneCard o ? o.table(-1).ranks() : List.of(); // 원카드는 꼴찌까지 순위가 나온다
         int[] value = new int[players];
         for (int p = 0; p < players; p++) {
             value[p] = quit.contains(p) ? Integer.MIN_VALUE
+                    : match.winner() != null && match.winner() == p ? Integer.MAX_VALUE
                     : ranks.contains(p) ? -ranks.indexOf(p)
-                    : !scores.isEmpty() ? scores.get(p)
-                    : match.winner() != null && match.winner() == p ? 1 : 0;
+                    : !scores.isEmpty() ? scores.get(p) : 0;
         }
         return Arrays.stream(value).map(v -> (int) Arrays.stream(value).filter(other -> other < v).count()).toArray();
     }
@@ -120,13 +120,16 @@ class Medley {
         return current;
     }
 
-    void end() {
+    /** 끝낸다. seated는 남은 사람들 */
+    void end(List<String> seated) {
         next = null;
         over = true;
+        if (seated.size() == 1) totals.putIfAbsent(seated.get(0), 0); // 첫 판 전에 혼자 남으면 아직 점수가 없다
     }
 
-    /** 점수가 가장 높은 사람들. 아무도 점수가 없으면 비어 있다 */
+    /** 점수가 가장 높은 사람들. 혼자 남았으면 그 사람, 아무도 점수가 없으면 비어 있다 */
     List<String> top() {
+        if (over && totals.size() == 1) return List.copyOf(totals.keySet());
         int best = totals.values().stream().mapToInt(t -> t).max().orElse(0);
         return best == 0 ? List.of() : totals.keySet().stream().filter(s -> totals.get(s) == best).toList();
     }

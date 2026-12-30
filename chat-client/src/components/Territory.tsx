@@ -6,6 +6,20 @@ const W = 30; // 서버 Territory.W, H
 const H = 20;
 const VW = W + 1;
 const TICK = 150; // 서버 Territory.TICK_MS
+const LATE = 4; // 서버 Territory.LATE: 방향에 더하면 방금 지난 모퉁이에서 꺾는다
+
+const xy = (v: number) => [v % VW, Math.floor(v / VW)];
+const near = (a: number, b: number) => { const [ax, ay] = xy(a), [bx, by] = xy(b); return Math.abs(ax - bx) + Math.abs(ay - by) === 1; };
+
+/** 화면의 말. 위치와, 마지막으로 떠난 꼭짓점부터 서버의 말이 있는 꼭짓점까지 */
+type Seen = { x: number; y: number; path: number[] };
+
+/** 서버의 말까지 남은 칸 */
+const ahead = ({ x, y, path }: Seen) => {
+  if (path.length < 2) return 0;
+  const [nx, ny] = xy(path[1]);
+  return Math.abs(nx - x) + Math.abs(ny - y) + path.length - 2;
+};
 
 /**
  * 땅따먹기: 칸은 땅 주인 색, 그 위 SVG에 꼭짓점 좌표로 긋는 중인 선과 사람을 그린다. 서버가 틱마다 보낸다.
@@ -13,42 +27,56 @@ const TICK = 150; // 서버 Territory.TICK_MS
  * 방향키·WASD, 판 위 스와이프, 터치 기기의 방향 버튼으로 방향만 보낸다. 움직임과 판정은 모두 서버 Territory가 한다
  */
 export default function TerritoryBoard({ room, canMove, onMove, children }: BoardProps) {
-  const steer = (dir: number) => canMove && onMove(dir);
-  useArrowKeys(steer, canMove);
   const swipe = useRef<{ x: number; y: number } | null>(null);
-  const xy = (v: number) => [v % VW, Math.floor(v / VW)];
   const svg = useRef<SVGSVGElement>(null);
-  const seen = useRef<{ x: number; y: number; todo: number[] }[]>([]); // 자리마다 화면의 위치와 아직 안 지나간 꼭짓점들
+  const seen = useRef<Seen[]>([]); // 자리마다
   const lines = useRef(room.lines);
   lines.current = room.lines;
+  // 보이는 말에서 가까운 모퉁이에서 꺾는다. 서버의 말까지 반 칸 넘게 남았으면 서버는 그 모퉁이를 이미 지났다
+  const steer = (dir: number) => {
+    const s = seen.current[room.me];
+    if (canMove) onMove(s && ahead(s) > 0.5 ? dir + LATE : dir);
+  };
+  useArrowKeys(steer, canMove);
   useEffect(() => {
     room.moves.forEach((v, p) => {
       if (v < 0) return;
-      const [x, y] = xy(v), s = seen.current[p];
-      const [lx, ly] = s?.todo.length ? xy(s.todo[s.todo.length - 1]) : [s?.x, s?.y];
-      // 처음이거나 다시 나왔으면(한 칸보다 멀면) 바로 그 자리로
-      if (!s || Math.abs(lx! - x) + Math.abs(ly! - y) > 1.01) seen.current[p] = { x, y, todo: [] };
-      else if (lx !== x || ly !== y) s.todo.push(v);
+      const [x, y] = xy(v), s = seen.current[p], n = s ? s.path.length : 0;
+      if (n > 0 && v === s.path[n - 1]) return;
+      if (n > 0 && near(v, s.path[n - 1])) s.path.push(v);
+      else if (n > 1 && near(v, s.path[n - 2])) { // 한 걸음을 물러 그 모퉁이에서 꺾었다. 지나온 만큼을 새 방향으로 옮긴다
+        s.path[n - 1] = v;
+        if (n > 2) return;
+        const [fx, fy] = xy(s.path[0]), gone = Math.abs(s.x - fx) + Math.abs(s.y - fy);
+        s.x = fx + (x - fx) * gone;
+        s.y = fy + (y - fy) * gone;
+      } else seen.current[p] = { x, y, path: [v] }; // 처음이거나 다시 나왔으면 바로 그 자리로
     });
-  }, [room.moves]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [room.moves]);
   useEffect(() => {
     let id = 0, last = performance.now();
     const frame = (now: number) => {
       const dt = Math.min(now - last, 100);
       last = now;
       seen.current.forEach((s, p) => {
-        let go = (dt / TICK) * Math.max(1, s.todo.length);
-        while (go > 0 && s.todo.length) {
-          const [x, y] = xy(s.todo[0]), left = Math.abs(x - s.x) + Math.abs(y - s.y);
-          if (left <= go) { s.x = x; s.y = y; s.todo.shift(); go -= left; continue; }
-          s.x += Math.sign(x - s.x) * Math.min(go, Math.abs(x - s.x));
-          s.y += Math.sign(y - s.y) * Math.min(go, Math.abs(y - s.y));
-          go = 0;
+        // 틱이 조금 늦게 와도 멈칫하지 않게 남은 길이 짧으면 살짝 느리게, 밀렸으면 그만큼 빨리 간다
+        const left = ahead(s);
+        let go = (dt / TICK) * (left > 2 ? left : 0.8 + 0.3 * left);
+        while (go > 0 && s.path.length > 1) {
+          const [x, y] = xy(s.path[1]), rest = Math.abs(x - s.x) + Math.abs(y - s.y);
+          if (rest > go) {
+            s.x += Math.sign(x - s.x) * Math.min(go, Math.abs(x - s.x));
+            s.y += Math.sign(y - s.y) * Math.min(go, Math.abs(y - s.y));
+            break;
+          }
+          s.x = x; s.y = y; go -= rest;
+          if (s.path.length === 2) break; // 다 왔다. 떠난 꼭짓점은 무를 때 쓰니 남겨 둔다
+          s.path.shift();
         }
         const head = svg.current?.querySelector(`[data-head='${p}']`);
         head?.setAttribute('cx', `${s.x}`);
         head?.setAttribute('cy', `${s.y}`);
-        const line = lines.current[p] ?? [], passed = line.slice(0, Math.max(0, line.length - s.todo.length));
+        const line = lines.current[p] ?? [], passed = line.slice(0, Math.max(0, line.length - s.path.length + 1));
         svg.current?.querySelector(`[data-line='${p}']`)?.setAttribute('points', passed.length ? [...passed.map((v) => xy(v).join()), `${s.x},${s.y}`].join(' ') : '');
       });
       id = requestAnimationFrame(frame);

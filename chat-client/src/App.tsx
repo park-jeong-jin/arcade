@@ -12,7 +12,8 @@ export default function App() {
   const invited = invite && !room ? rooms.find((r) => r.id === invite.id) : undefined; // 그사이 없어진 방이면 초대도 숨긴다
   const canSit = !!invited && !invited.playing && invited.players < invited.seats;
 
-  const seated = !!room?.playing && room.me >= 0;
+  // 기권했거나 연결이 끊긴 동안은 알릴 것이 없다
+  const seated = status === "connected" && !!room?.playing && room.me >= 0 && room.quit[room.me] === null;
   // 차례가 없는 게임(turn -1)은 시작할 때 한 번 알린다
   useAlert(invited ? "초대가 왔어요" : seated && room.turn === room.me ? "내 차례" : seated && room.turn < 0 ? "게임 중" : null);
 
@@ -51,6 +52,7 @@ export default function App() {
         {room ? (
           <GameRoom
             room={room}
+            chats={roomMessages}
             connected={status === "connected"}
             send={sendRoom}
             onRemoteStroke={onRemoteStroke}

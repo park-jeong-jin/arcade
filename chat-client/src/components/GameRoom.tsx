@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { GAMES, LAST_GAME_KEY, type GameType, type RoomState, type SendRoom } from '../hooks/useChat';
+import { GAMES, LAST_GAME_KEY, type ChatMessage, type GameType, type RoomState, type SendRoom } from '../hooks/useChat';
 import AlkkagiBoard from './Alkkagi';
 import ArrowBoard from './Arrows';
 import BingoBoard from './Bingo';
-import { Countdown, TurnNote } from './Board';
+import BlackjackBoard, { DRAW_MS } from './Blackjack';
+import { Bubbles, Clock, Countdown, HostNote, PHONE, TurnNote, useMedia, type Hud } from './Board';
 import ColorMixBoard from './ColorMix';
 import GamePicker, { GameIcon } from './GamePicker';
 import Guesses from './Guess';
+import LiarBoard from './Liar';
 import { Gear } from './MenuBar';
 import Quiz from './Quiz';
 import CardTable from './OneCard';
@@ -16,11 +18,13 @@ import { Stone, type Tone } from './pixels';
 import type { PointerProps } from './Pointer';
 import ReactionBoard from './Reaction';
 import RulesForm, { ONE_CLOCK, ruleSummary } from './Rules';
+import SequenceBoard from './Sequence';
 import ShellBoard from './Shell';
 import Sketch, { type SketchProps } from './Sketch';
 import SnakesBoard from './Snakes';
 import SnowballBoard from './Snowball';
 import SumBoard from './SumTen';
+import TenSecondsBoard from './TenSeconds';
 import TerritoryBoard from './Territory';
 import TowerBoard from './Tower';
 import Sentence from './Typing';
@@ -29,17 +33,17 @@ import YachtBoard from './Yacht';
 
 // 칸을 누르는 판의 한 변. DOTS는 점·선·상자 격자 (상자 4x4)
 const SIZES: Partial<Record<GameType, number>> = { OMOK: 15, TICTACTOE: 3, OTHELLO: 8, DOTS: 9 };
-/** 준비 안 한 사람을 방장이 관전으로 옮길 수 있게 되기까지 */
-const BENCH_MS = 15_000;
 /** 차례 시간을 넘기면 서버가 대신 하는 일. "시간이 지나면 …" */
 const AUTO: Partial<Record<GameType, string>> = {
   OMOK: '아무 데나 대신 둬요', TICTACTOE: '아무 데나 대신 둬요', OTHELLO: '아무 데나 대신 둬요', DOTS: '아무 선이나 대신 그어요',
   BASEBALL: '숫자를 대신 불러요', UPDOWN: '숫자를 대신 불러요', BINGO: '숫자를 대신 불러요', ONECARD: '카드를 뽑아요', PAIRS: '카드를 대신 뒤집어요',
-  ALKKAGI: '돌을 대신 튕겨요', SNOWBALL: '눈덩이를 대신 던져요', SNAKES: '주사위를 대신 굴려요', YACHT: '점수를 대신 적어요',
+  ALKKAGI: '돌을 대신 튕겨요', SNOWBALL: '대신 던져요', SNAKES: '주사위를 대신 굴려요', YACHT: '점수를 대신 적어요',
 };
 
 interface Props {
   room: RoomState;
+  /** 게임방 채팅. 방금 한 말을 이름 밑에 말풍선으로 띄운다 */
+  chats: ChatMessage[];
   connected: boolean;
   /** 방에 관한 요청을 서버로 보낸다 */
   send: SendRoom;
@@ -48,8 +52,9 @@ interface Props {
 }
 
 /** 게임 방. 규칙 판정은 서버가 하고, 여기서는 받은 상태를 그리기만 한다 */
-export default function GameRoom({ room: state, connected, send, onRemoteStroke, onRemotePointer }: Props) {
-  const [resultSeen, setResultSeen] = useState(false);
+export default function GameRoom({ room: state, chats, connected, send, onRemoteStroke, onRemotePointer }: Props) {
+  // 서버는 끝난 판을 다음 판까지 남겨 둔다. 그 뒤에 관전으로 들어왔으면 보지도 않은 판이라 결과를 띄우지 않는다
+  const [resultSeen, setResultSeen] = useState(() => state.me < 0 && !state.playing && (!state.medley || state.medley.over));
   // 랜덤 게임이 끝나고 결과를 확인했으면 마지막 게임 대신 다시 랜덤 게임 방으로 보인다
   const live: RoomState = resultSeen && state.medley?.over
     ? { ...state, game: 'RANDOM', rules: state.medley.rules, seatNames: state.players.map((_, i) => `${i + 1}번`), medley: null } : state;
@@ -68,6 +73,9 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   const guessing = game === 'BASEBALL' || game === 'UPDOWN';
   // 방금 누른 금수 자리. n은 같은 자리를 또 눌러도 애니메이션을 다시 시작하게 하는 key
   const [denied, setDenied] = useState<{ cell: number; rule: string; n: number } | null>(null);
+  // 휴대폰 오목은 칸이 작아 옆 칸을 누르기 쉽다. 한 번 눌러 고르고 다시 눌러 둔다
+  const [aimed, setAimed] = useState<number | null>(null);
+  useEffect(() => setAimed(null), [moves.length, playing]);
   const confirmRef = useRef<HTMLDialogElement>(null);
   const [picking, setPicking] = useState(false); // 방 설정 창에서 게임 목록을 펼쳤는지
   const settingsRef = useRef<HTMLDialogElement>(null);
@@ -81,7 +89,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   // 추측 게임은 아무도 추측하지 않고 무승부로 끝날 수 있다. 끝나면 정답(answer)이 공개된다
   // 시간이 끝나는 게임은 아무도 점수를 못 내고 끝날 수 있다. 판이 있으면 한 판이 있었던 것
   const finished = !playing && (winner !== null || moves.length > 0 || (guessing && room.answer !== null)
-    || (ONE_CLOCK.includes(game) && board.length > 0) || room.cups !== null || room.towers.length > 0 || room.jars.length > 0 || !!room.quiz || !!room.mix || !!medley?.over);
+    || (ONE_CLOCK.includes(game) && board.length > 0) || room.cups !== null || room.towers.length > 0 || room.jars.length > 0 || !!room.quiz || !!room.mix || !!room.tenSec || !!room.sequence || !!room.liar || !!room.blackjack || !!medley?.over);
   const last = moves[moves.length - 1];
   // 점수: 리버시는 돌, 도트 앤 박스는 상자(홀수행 홀수열)의 수
   const isBox = (cell: number) => cell % size % 2 === 1 && Math.floor(cell / size) % 2 === 1;
@@ -97,19 +105,30 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   const drawing = game === 'DRAW';
   const bingo = game === 'BINGO';
   const typing = game === 'TYPING' || game === 'MATH'; // 둘 다 문제를 보고 입력칸에 먼저 치는 게임
-  const pointGame = drawing || typing || game === 'REACTION' || game === 'SHELL' || game === 'QUIZ' || game === 'COLORMIX' || game === 'PAIRS' || ONE_CLOCK.includes(game); // 점수로 겨루고 순위표를 위에 보여주는 게임
+  const pointGame = drawing || typing || game === 'REACTION' || game === 'SHELL' || game === 'QUIZ' || game === 'COLORMIX' || game === 'PAIRS'
+    || game === 'TENSEC' || game === 'SEQUENCE' || game === 'LIAR' || game === 'BLACKJACK' || ONE_CLOCK.includes(game); // 점수로 겨루고 순위표를 위에 보여주는 게임
   const yacht = game === 'YACHT'; // 차례가 있지만 점수로 겨룬다. 점수는 자기 점수표에 보인다
   const bingoSetup = bingo && playing && turn < 0;
   const onecard = game === 'ONECARD';
+  const hudGame = !pointGame && !bingo && !onecard; // 순위표 대신 HUD(양쪽 이름판, 가운데 시계)를 쓰는 게임
+  const over = game === 'SNOWBALL' || yacht; // HUD를 게임판 위에 겹치는 게임. 차례와 안내도 판 안에 있다
   const draw = guessing ? '아무도 못 맞혔어요' : pointGame || yacht ? '공동 1등' : bingo ? '공동 우승' : '무승부';
   // 원카드는 꼴찌까지 순위가 나온다: "1등 철수 · 2등 영희 · 꼴찌 민수"
   const ranks = room.table?.ranks ?? [];
   const rankName = (n: number) => (n === ranks.length - 1 && n > 0 && !playing ? '꼴찌' : `${n + 1}등`);
   // 점수로 겨루는 게임(그림 맞히기, 타자·암산 대결, 빙고)은 점수순 순위. 같은 점수는 같은 등수 (1, 1, 3등)
-  const unit = bingo ? '줄' : game === 'TERRITORY' ? '칸' : game === 'TOWER' ? '층' : game === 'PAIRS' ? '쌍' : '점';
+  const unit = bingo ? '줄' : game === 'TERRITORY' ? '칸' : game === 'TOWER' ? '층' : game === 'PAIRS' ? '쌍' : game === 'SEQUENCE' ? '번' : game === 'BLACKJACK' ? '칩' : '점';
+  // 블랙잭: 딜러가 카드를 다 뒤집기 전에 이름판의 칩이 먼저 바뀌면 결과가 새니, 그때까지는 바뀌기 전 칩을 보여준다
+  const jack = playing && room.blackjack?.phase === 'SETTLE' ? room.blackjack : null;
+  const [flipped, setFlipped] = useState(0); // 딜러를 다 본 판
+  useEffect(() => {
+    if (!jack) return setFlipped(0);
+    const id = setTimeout(() => setFlipped(jack.round), (jack.dealer.length - 1) * DRAW_MS);
+    return () => clearTimeout(id);
+  }, [jack?.round]); // eslint-disable-line react-hooks/exhaustive-deps
   const ranked = names.flatMap((name, i) => {
     if (name === null) return [];
-    const points = room.scores[i] ?? 0;
+    const points = (room.scores[i] ?? 0) - (jack && flipped !== jack.round ? jack.hands[i].gain : 0);
     // 상대가 기권하면 점수가 낮아도 이긴다. 랜덤 게임이 끝나면 winner는 최종 우승자라 이번 판 순위에 쓰지 않는다
     return [{ i, name, points, key: name === winner && !medley?.over ? Infinity : points }];
   }).sort((a, b) => (a.key === b.key ? 0 : b.key - a.key));
@@ -137,10 +156,18 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   };
   if (!busy && winner !== null && room.streak?.name === winner) shownResult.sub = [shownResult.sub, `🔥 ${room.streak.count}연승!`].filter(Boolean).join(' · ');
   const streak = (name: string) => room.streak?.name === name && <span className="streak" role="img" aria-label={`${room.streak.count}연승`} title={`${room.streak.count}연승`}>🔥{room.streak.count}</span>;
+  const say = (name: string) => <Bubbles messages={chats.filter((m) => m.type === 'CHAT' && m.sender === name)} />;
+  // 이번 판에서 나간 사람은 흐린 이름으로 남긴다. 기권하고 앉아 있는 사람은 이름 옆에 적는다. 새 판이나 대기실에서는 보이지 않는다
+  const inMatch = playing || (finished && !resultSeen);
+  const leavers = inMatch ? room.quit.flatMap((name, i) => (name !== null && names[i] === null ? [{ i, name }] : [])) : [];
+  const gaveUp = (i: number) => inMatch && names[i] !== null && room.quit[i] !== null;
+  const leaverRows = leavers.map(({ i, name }) => (
+    <li key={`quit${i}`} className="quit"><span className="rank">–</span><Mark game={game} seat={i} label={seats[i]} /><span className="who">{name}</span><span className="value">나감</span></li>
+  ));
   const upNext = medley?.next && <NextGame game={medley.next} last={medley.round + 1 === medley.rounds} room={room} />;
 
   // 게임 영역 위에 띄우는 안내. 꼭 알아야 할 때만 쓴다. 누구 차례·점수·목표·결과는 칩, 설정, 결과 카드가 이미 보여준다
-  let note: string | null = myTurn ? '내 차례예요' : null;
+  let note: string | null = myTurn && !hudGame ? '내 차례예요' : null;
   if (playing && vanishNext !== null) note = `${note ? `${note} · ` : ''}흐린 표시가 다음에 사라져요`;
   if (bingoSetup) {
     note = me < 0 ? '모두 판을 준비하는 중…' : room.ready[me] ? '다른 사람이 준비하기를 기다리는 중…' : '판을 섞어보고 준비를 눌러주세요';
@@ -159,7 +186,9 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
       : p > 0 ? `${names[turn]} 차례 · 공격 +${p}` : null;
   }
   // 안내가 한 번도 뜨지 않는 게임은 자리도 비워 두지 않는다. 그만큼 판이 커진다
-  const noNote = pointGame && !drawing && game !== 'PAIRS' && (playing || finished);
+  // 원카드의 안내는 판 안에 있다
+  const noNote = onecard && (playing || finished) || ((hudGame && game !== 'OMOK' && game !== 'TICTACTOE') || (pointGame && !drawing && game !== 'PAIRS')) && (playing || finished);
+  if (myTurn && aimed !== null) note = '한 번 더 누르면 둬요';
   if (denied) note = `${denied.rule} 금지 자리입니다`;
   const noteClass = `game-note${denied ? ' denied' : myTurn && !bingoSetup ? ' mine-turn' : ''}`;
   const auto = playing && turn >= 0 && !denied ? (yacht && room.board[5] === 0 ? '주사위를 대신 굴려요' : AUTO[game]) : undefined; // 야추 board[5]는 이번 차례에 굴린 수
@@ -167,7 +196,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
   // 결과를 확인했으면 다음 판 대기. 첫 판 전과 같이 게임판 자리에 규칙 카드를 보여준다
   // 결과는 각자 확인을 눌러야 닫힌다. 방장이 게임·규칙을 바꿔 판이 치워져도(finished가 풀려도) 대기 카드 위에 남는다
   const [kept, setKept] = useState<ResultInfo | null>(null);
-  useEffect(() => { if (finished) setKept(shownResult); }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (finished && !resultSeen) setKept(shownResult); }, [finished]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (playing) { setResultSeen(false); setKept(null); } }, [playing]);
   const waiting = !playing && (!finished || resultSeen);
   // 원카드: 진행 중에는 차례 순서(지금 차례부터 진행 방향으로), 다 턴 사람과 탈락한 사람은 아래. 끝나면 순위대로
@@ -189,27 +218,54 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
     }));
   })();
   // 실시간 순위표: 점수로 겨루는 게임(빙고 준비 단계 빼고)이 진행 중이거나 끝난 판을 볼 때
+  const narrow = useMedia(PHONE);
+  /** 이름판을 이름과 점수 두 줄로 쌓아 한 줄에 여럿 놓는다. 휴대폰이거나 넷부터 */
+  const compact = (n: number) => (narrow || n > 3 ? ' compact' : '');
+  // 시계가 판 안에 있는 게임은 이름판에 또 보여주지 않는다
+  const rankClock = (i: number) => playing && turn === i && room.turnMs !== null && !onecard && game !== 'SEQUENCE' && game !== 'LIAR' && <Countdown room={room} ms={room.turnMs} />;
   const liveRanks = (pointGame || bingo) && !waiting && !bingoSetup && ranked.length > 0;
+  // HUD에 보이는 점수: 리버시·도트 앤 박스는 차지한 수, 알까기는 남은 돌
+  const hudValue = (i: number) => (counted ? counts[i] : room.alkkagi?.stones.filter((s) => s.owner === i && s.alive).length);
+  const hud: Hud = (seat, below) => {
+    const all = names.flatMap((name, i) => (name ?? leavers.find((l) => l.i === i)?.name ?? null) === null ? [] : [i]);
+    const side = (part: number[]) => (
+      <div className="hud-side">
+        {part.map((i) => {
+          const name = names[i], extra = seat?.(i), value = extra?.value ?? hudValue(i);
+          const state = name === null ? '나감' : gaveUp(i) ? '기권' : room.offline.includes(name) ? '연결 끊김' : null;
+          return (
+            <div key={i} className={`hud-seat${playing && turn === i ? ' turn' : ''}${name === null ? ' quit' : ''}`}>
+              {extra?.bar}
+              <div className="hud-name">
+                <Mark game={game} seat={i} label={seats[i]} />
+                {name !== null && streak(name)}
+                <span className="title">{name ?? room.quit[i]}{i === me && ' (나)'}</span>
+                {state && <small>{state}</small>}
+                {value !== undefined && <b>{value}</b>}
+              </div>
+              {name !== null && say(name)}
+            </div>
+          );
+        })}
+      </div>
+    );
+    const half = Math.ceil(all.length / 2);
+    return (
+      <div className={`hud${over ? ' over' : ''}${all.length > 2 ? ' many' : ''}`} style={{ '--n': all.length } as React.CSSProperties}>
+        {/* 야추는 점수표에 이름과 점수가 다 있다 */}
+        {!yacht && side(all.slice(0, half))}
+        <Clock room={room} auto={auto}>{below}</Clock>
+        {!yacht && side(all.slice(half))}
+      </div>
+    );
+  };
   const toLobby = () => { setResultSeen(true); setKept(null); };
   const canTurn = connected && myTurn; // 차례가 있는 게임에서 둘 수 있는지
-  const canPlay = connected && playing && me >= 0; // 차례가 없는 게임에서 할 수 있는지
+  const canPlay = connected && playing && me >= 0 && room.quit[me] === null; // 차례가 없는 게임에서 할 수 있는지. 기권했으면 앉아서 보기만 한다
   // 준비: 방장 말고 앉은 사람이 모두 준비해야 방장이 시작한다
   const guests = names.flatMap((name, i) => (name !== null && name !== host ? [i] : []));
   const readyCount = guests.filter((i) => room.standby[i]).length;
   const allReady = readyCount === guests.length;
-  // 방장 화면: 준비 안 한 지 BENCH_MS가 지난 사람은 관전으로 옮길 수 있다. 언제부터 준비 안 했는지 여기서 센다
-  const [unready, setUnready] = useState<Record<string, number>>({});
-  const [clock, setClock] = useState(() => Date.now());
-  useEffect(() => {
-    if (!isHost || busy) { setUnready({}); return; }
-    setUnready((prev) => Object.fromEntries(guests.filter((i) => !room.standby[i]).map((i) => [names[i]!, prev[names[i]!] ?? Date.now()])));
-  }, [isHost, busy, names.join('\n'), room.standby.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (Object.keys(unready).length === 0) return;
-    const id = setInterval(() => setClock(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [unready]);
-  const benchable = (name: string) => unready[name] !== undefined && clock - unready[name] >= BENCH_MS;
   useEffect(() => {
     if (playing) localStorage.setItem(LAST_GAME_KEY, chosen.game); // 다음에 방을 만들 때 이 게임으로
   }, [playing, chosen.game]);
@@ -236,6 +292,10 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
       return;
     }
     setDenied(null);
+    if (game === 'OMOK' && aimed !== cell && matchMedia('(pointer: coarse) and (max-width: 599px)').matches) {
+      setAimed(cell);
+      return;
+    }
     onMove(cell);
   };
 
@@ -317,33 +377,38 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
           게임 중에는 앉을 수 없으니 숨긴다 */}
       {/* 점수로 겨루는 게임은 진행 중·결과를 볼 때 점수순 실시간 순위표. 대기 중에는 아래 칩(준비 표시) */}
       {oneRows ? (
-        <ol className="live-ranks one-order" aria-label={playing ? '차례 순서' : '순위'}>
+        <ol className={`live-ranks one-order${compact(oneRows.length)}`} aria-label={playing ? '차례 순서' : '순위'}>
           {oneRows.map(({ i, name, label, value }) => (
             <li key={i} className={`${playing && turn === i ? 'turn' : ''}${i === me ? ' mine' : ''}`}>
               <span className="rank">{label}</span>
               <Mark game={game} seat={i} label={seats[i]} />
-              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
-              {playing && turn === i && room.turnMs !== null && <Countdown room={room} ms={room.turnMs} />}
-              <span className="value">{value}</span>
+              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{gaveUp(i) && <em> · 기권</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
+              {rankClock(i)}
+              {/* 외친 사람만. 한 장인데 안 외친 사람은 따로 알려주지 않는다. 장수를 보고 눈치껏 잡는다 */}
+              <span className="value">{playing && room.table?.called.includes(i) && <span className="one-mark">원카드!</span>}{value}</span>
+              {say(name)}
             </li>
           ))}
+          {leaverRows}
         </ol>
       ) : liveRanks ? (
-        <ol className="live-ranks" aria-label="실시간 순위">
+        <ol className={`live-ranks${compact(ranked.length)}`} aria-label="실시간 순위">
           {ranked.map(({ i, name, points, key }) => (
             <li key={i} className={`${playing && turn === i ? 'turn' : ''}${i === me ? ' mine' : ''}${ranked[0].key === key && points > 0 ? ' top' : ''}`}>
               <span className="rank">{place(key)}</span>
               <Mark game={game} seat={i} label={seats[i]} />
-              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
-              {playing && turn === i && room.turnMs !== null && <Countdown room={room} ms={room.turnMs} />}
+              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{gaveUp(i) ? <em> · 기권</em> : room.sequence?.out[i] && <em> · 탈락</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
+              {rankClock(i)}
               <span className="value">{points}{unit}</span>
+              {say(name)}
             </li>
           ))}
+          {leaverRows}
         </ol>
-      ) : (
+      ) : (waiting || !hudGame) && (
       <div className="players">
         {live.players.map((name, i) => name !== null && (
-          <div key={i} className={playing && turn === i ? 'player turn' : 'player'}>
+          <div key={i} className="player">
             <Mark game={game} seat={i} label={seats[i]} />
             {name === host && <HostMark />}
             {streak(name)}
@@ -354,16 +419,23 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
             {bingo && !bingoSetup && !fresh(name) && (playing || finished) && <span className="meta">{room.scores[i] ?? 0}줄</span>}
             {room.table && !fresh(name) && (ranks.includes(i) ? <span className="meta rank-mark">{rankName(ranks.indexOf(i))}</span>
               : room.table.counts[i] < 0 ? <span className="meta">탈락</span> : <span className="meta">{room.table.counts[i]}장</span>)}
-            {room.table?.oneCard === i && <span className="meta one-mark">원카드</span>}
             {!busy && name !== host && <span className={room.standby[i] ? 'meta ready-mark on' : 'meta ready-mark'}>{room.standby[i] ? '준비 완료' : '준비 전'}</span>}
             {isHost && !busy && name !== host && !room.offline.includes(name) && (
               <button type="button" className="plain bench" disabled={!connected} onClick={() => send('host', { seat: i })}>방장 넘기기</button>
             )}
-            {isHost && !busy && name !== host && !room.standby[i] && benchable(name) && (
+            {isHost && !busy && name !== host && !room.standby[i] && (
               <button type="button" className="plain bench" disabled={!connected} onClick={() => send('bench', { seat: i })}>관전으로</button>
             )}
+            {gaveUp(i) && <span className="meta">기권</span>}
             {room.offline.includes(name) && <span className="meta">연결 끊김</span>}
-            {playing && turn === i && room.turnMs !== null && <Countdown room={room} ms={room.turnMs} />}
+            {say(name)}
+          </div>
+        ))}
+        {leavers.map(({ i, name }) => (
+          <div key={`quit${i}`} className="player quit">
+            <Mark game={game} seat={i} label={seats[i]} />
+            <span className="title">{name}</span>
+            <span className="meta">나감</span>
           </div>
         ))}
         {!busy && vacant.length > 0 && (
@@ -408,7 +480,9 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
 
       {/* 게임 영역. 넓은 화면에서는 남는 높이의 세로 가운데에 둔다. 안내 자리는 비어 있어도 높이를 지켜 판이 흔들리지 않게 */}
       <div className="game-stage">
-      {!noNote && (auto && room.turnMs !== null
+      {hudGame && !over && !waiting && hud()}
+      {room.hostMs !== null && <HostNote room={room} ms={room.hostMs} />}
+      {!noNote && (auto && !hudGame && room.turnMs !== null
         ? <TurnNote room={room} ms={room.turnMs} auto={auto} mine={myTurn} className={noteClass}>{note}</TurnNote>
         : <p role="status" className={noteClass}>{note}</p>)}
       {waiting && upNext ? <div className="lobby-card">{upNext}</div> : waiting ? (
@@ -418,7 +492,9 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
           <div className="lobby-start">
             <span>{missing > 0 ? `${missing}명 더 앉으면 시작할 수 있어요`
               : !allReady ? `준비 ${readyCount}/${guests.length} · 모두 준비하면 ${isHost ? (again ? '바로 시작해요' : '시작할 수 있어요') : '방장이 시작해요'}`
-              : isHost ? '모두 준비했어요' : me >= 0 ? '방장이 시작하기를 기다리는 중…' : '방장이 규칙을 정하고 시작해요'}</span>
+              : isHost ? '모두 준비했어요' : me >= 0 ? '방장이 시작하기를 기다리는 중…' : '방장이 규칙을 정하고 시작해요'}
+              {/* 서버 Room.HOST_MS와 같다 */}
+              {room.hostMs !== null && <small className="meta"> · 방장이 1분 {missing > 0 ? '안에 앉지' : '동안 시작하지'} 않으면 방장이 바뀌어요</small>}</span>
             {isHost ? (
               <button type="button" className="primary" disabled={!connected || missing > 0 || !allReady} onClick={() => send('start')}>{finished ? '다시 시작' : '시작하기'}</button>
             ) : me >= 0 ? (
@@ -429,7 +505,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
           </div>
         </div>
       ) : onecard ? room.table && (
-        <CardTable room={room} table={room.table} canMove={canTurn} canCall={canPlay && !ranks.includes(me) && room.table.counts[me] >= 0} onMove={onMove}>{card}</CardTable>
+        <CardTable room={room} table={room.table} canMove={canTurn} canCall={canPlay && !ranks.includes(me) && room.table.counts[me] >= 0} onMove={onMove} auto={AUTO[game]} note={playing ? note : null}>{card}</CardTable>
       ) : bingo ? (
         <BingoBoard room={room} canMove={canTurn} setup={bingoSetup} onMove={onMove}>{card}</BingoBoard>
       ) : typing ? (
@@ -438,6 +514,14 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
         <Quiz room={room} quiz={room.quiz} canPlay={canPlay} onType={(text) => send('type', { text })}>{card}</Quiz>
       ) : game === 'COLORMIX' ? room.mix && (
         <ColorMixBoard room={room} mix={room.mix} canMove={canPlay} onMove={onMove}>{card}</ColorMixBoard>
+      ) : game === 'TENSEC' ? room.tenSec && (
+        <TenSecondsBoard room={room} card={room.tenSec} canMove={canPlay} onMove={onMove}>{card}</TenSecondsBoard>
+      ) : game === 'SEQUENCE' ? room.sequence && (
+        <SequenceBoard room={room} card={room.sequence} canMove={canTurn} onMove={onMove}>{card}</SequenceBoard>
+      ) : game === 'LIAR' ? room.liar && (
+        <LiarBoard room={room} card={room.liar} canMove={canPlay} onMove={onMove} onType={(text) => send('type', { text })}>{card}</LiarBoard>
+      ) : game === 'BLACKJACK' ? room.blackjack && (
+        <BlackjackBoard room={room} table={room.blackjack} canMove={canPlay} onMove={onMove}>{card}</BlackjackBoard>
       ) : game === 'PAIRS' ? (
         <PairsBoard room={room} canMove={canTurn} onMove={onMove}>{card}</PairsBoard>
       ) : drawing ? (
@@ -449,11 +533,11 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
       ) : game === 'PLANETS' ? (
         <PlanetsBoard room={room} canMove={canPlay} onJar={(items, score, over) => send('jar', { items, score, over })}>{card}</PlanetsBoard>
       ) : yacht ? (
-        <YachtBoard room={room} canMove={canTurn} onMove={onMove}>{card}</YachtBoard>
+        <YachtBoard room={room} canMove={canTurn} onMove={onMove} onPointer={(p) => send('pointer', p)} onRemotePointer={onRemotePointer} hud={hud} say={say}>{card}</YachtBoard>
       ) : game === 'SNAKES' ? (
         <SnakesBoard room={room} canMove={canTurn} onMove={onMove}>{card}</SnakesBoard>
       ) : game === 'SNOWBALL' ? room.snowball && (
-        <SnowballBoard room={room} table={room.snowball} canMove={canTurn} onShoot={onShoot}>{card}</SnowballBoard>
+        <SnowballBoard room={room} table={room.snowball} canMove={canTurn} onShoot={onShoot} hud={hud}>{card}</SnowballBoard>
       ) : game === 'ALKKAGI' ? room.alkkagi && (
         <AlkkagiBoard room={room} table={room.alkkagi} canMove={canPlay && (rules.alkkagiMode > 0 || myTurn)} onShoot={onShoot} onPointer={(p) => send('pointer', p)} onRemotePointer={onRemotePointer}>{card}</AlkkagiBoard>
       ) : game === 'SHELL' ? room.cups && (
@@ -498,6 +582,7 @@ export default function GameRoom({ room: state, connected, send, onRemoteStroke,
             >
               {seat >= 0 && <Mark game={game} seat={seat} label={seats[seat]} className={`${cell === last ? ' last' : ''}${room.winLine.includes(cell) ? ' win' : ''}${cell === vanishNext ? ' fading' : ''}`} />}
               {hint && <i className="hint" />}
+              {canTurn && seat < 0 && aimed === cell && <Mark game={game} seat={me} label="고른 자리" className=" fading" />}
               {denied?.cell === cell && (
                 <span key={denied.n} className="banned" onAnimationEnd={() => setDenied(null)}>✕</span>
               )}

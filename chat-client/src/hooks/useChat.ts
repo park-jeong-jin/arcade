@@ -25,6 +25,8 @@ export interface ChatMessage {
   timestamp: number;
   /** 내가 보낸 메시지인지. 닉네임이 바뀌어도 유지되도록 받는 시점에 정한다 */
   mine?: boolean;
+  /** 게임방에서 방금 받은 메시지면 받은 시각(이 컴퓨터 시계). 지난 채팅에는 없다. 말풍선을 띄우는 데 쓴다 */
+  at?: number;
 }
 
 /**
@@ -44,18 +46,22 @@ export const GAMES = {
   MATH: { label: "암산 대결", players: "1~6명", desc: "나온 계산 문제의 답을 가장 빨리 치기" },
   ONECARD: { label: "원카드", players: "2~6명", desc: "같은 숫자나 무늬를 내며 먼저 다 털기. 공격 카드 조심" },
   REACTION: { label: "반응속도", players: "1~6명", desc: "동그라미가 뜨면 가장 먼저 누르기" },
-  SUM10: { label: "합 10", players: "1~6명", desc: "합이 10이 되게 숫자를 드래그해 지우기. 시간 안에 많이 지우면 승리" },
+  SUM10: { label: "합 10", players: "1~6명", desc: "합이 10(11, 12로도 바꿀 수 있어요)이 되게 숫자를 드래그해 지우기. 시간 안에 많이 지우면 승리" },
   SHELL: { label: "도토리 찾기", players: "1~6명", desc: "도토리를 숨긴 다람쥐가 무리에 섞여요. 눈으로 따라가 먼저 찾을수록 높은 점수" },
   TERRITORY: { label: "땅따먹기", players: "2~6명", desc: "선을 그어 한 바퀴를 완성하면 그 안이 내 땅(판 테두리도 선을 그어야 해요). 남의 땅도 먹고, 남의 선을 밟으면 그 선은 지워져요" },
   ALKKAGI: { label: "알까기", players: "2~4명", desc: "내 돌을 당겼다 놓아 튕겨서 남의 돌을 판 밖으로. 3명이면 육각형, 4명이면 팔각형 판. 턴제·라운드·실시간 모드가 있어요" },
   TOWER: { label: "탑 쌓기", players: "1~6명", desc: "움직이는 층을 타이밍 맞춰 멈춰 쌓기. 넘친 만큼 잘려 떨어지고, 완전히 빗나가면 끝" },
-  PLANETS: { label: "공 합치기", players: "1~6명", desc: "같은 색 공끼리 닿으면 다음 색으로 합쳐져요. 작은 빨강에서 커다란 보라까지, 통이 넘치기 전에 크게 키울수록 높은 점수" },
+  PLANETS: { label: "공 합치기", players: "1~6명", desc: "같은 색 공끼리 닿으면 다음 색으로 합쳐져요. 집게로 떨어뜨려 크게 키울수록 높은 점수, 하나라도 그릇 밖으로 넘치면 끝" },
   SNAKES: { label: "뱀 사다리", players: "2~6명", desc: "주사위를 꾹 눌러 흔들고 놓아서 던져요. 사다리는 타고 오르고 뱀은 미끄러져요. 64칸에 딱 맞게 먼저 닿으면 승리" },
   YACHT: { label: "야추", players: "1~4명", desc: "주사위 5개를 최대 3번 굴려 점수표 12칸을 채워요. 남길 주사위는 빼두고 나머지만 다시 던지기. 총점이 높으면 승리" },
   SNOWBALL: { label: "눈싸움", players: "2명", desc: "언덕 너머로 번갈아 눈덩이를 던져 상대 체력을 다 깎으면 승리. 머리 40, 몸통 25, 밑동 15. 바람이 차례마다 바뀌어요" },
-  QUIZ: { label: "퀴즈", players: "1~6명", desc: "상식, 사자성어, 신조어, 롤 문제를 먼저 맞히기. 낼 종류를 고를 수 있어요. 못 맞히면 글자 수가 나오고 한 글자씩 열려요" },
+  QUIZ: { label: "퀴즈", players: "1~6명", desc: "상식, 사자성어, 신조어, 롤 문제를 먼저 맞히기. 낼 종류를 고를 수 있어요. 못 맞히면 글자 수가 나오고 초성이 하나씩 열려요" },
   COLORMIX: { label: "색 맞추기", players: "1~6명", desc: "검정·흰색·빨강·초록·파랑 물감을 섞어 목표색과 비슷하게 만들기. 비슷할수록 높은 점수" },
   PAIRS: { label: "짝 맞추기", players: "2~4명", desc: "카드를 두 장씩 뒤집어 같은 그림 찾기. 맞히면 한 번 더, 많이 모으면 승리" },
+  TENSEC: { label: "10초 맞추기", players: "1~6명", desc: "시계를 처음 2초만 보고, 10초라고 생각할 때 멈추기. 가장 가까운 사람이 1점" },
+  SEQUENCE: { label: "순서 외우기", players: "2~6명", desc: "앞사람까지의 순서를 그대로 누르고 한 칸을 더해 넘기기. 틀리거나 한 칸에 5초를 넘기면 탈락, 마지막까지 남으면 승리" },
+  LIAR: { label: "라이어 게임", players: "3~6명", desc: "제시어를 모르는 라이어 한 명을 찾아요. 한 줄씩 설명하고 투표하기. 라이어도 자기가 라이어인 줄 모르는 바보 모드도 있어요" },
+  BLACKJACK: { label: "블랙잭", players: "1~6명", desc: "칩 100개로 시작해 딜러보다 21에 가깝게. 21을 넘기면 져요. 끝날 때 칩이 가장 많으면 승리" },
   RANDOM: { label: "랜덤 게임", players: "2~6명", desc: "지금 인원으로 할 수 있는 게임이 무작위로 이어져요. 판마다 내가 이긴 사람 수만큼 점수, 마지막 판은 2배" },
   ARROWS: { label: "화살표", players: "1~6명", desc: "모두 같은 화살표를 순서대로 누르기. 맞으면 +1, 틀리면 -1" },
 };
@@ -116,12 +122,20 @@ export interface Rules {
   alkkagiBlocks: number;
   /** 화살표: 좌우만 나온다 */
   sideways: boolean;
-  /** 퀴즈 문제 종류를 더한 값: 1 롤 스킬, 2 롤 칭호, 4 롤 아이템 가격, 8 사자성어, 16 신조어, 32 상식 (서버 Quiz의 상수) */
+  /** 퀴즈 문제 종류를 더한 값: 1 롤 스킬, 2 롤 칭호, 4 롤 아이템 이름, 8 사자성어, 16 신조어, 32 상식, 64 롤 대사 (서버 Quiz의 상수) */
   quizKinds: number;
   /** 랜덤 게임: 오래 걸리는 게임도 나온다. 랜덤 게임은 rounds가 판 수 */
   longGames: boolean;
   /** 색 맞추기: 섞는 동안 내 색을 가리고 채점할 때 보여준다 */
   hideMix: boolean;
+  /** 합 10: 만들 합 (10~12) */
+  sumTarget: number;
+  /** 도토리 찾기: 숨기는 도토리 수이자 고르는 다람쥐 수 (1~3) */
+  acorns: number;
+  /** 짝 맞추기: 짝 수 (9, 15, 21) */
+  pairs: number;
+  /** 라이어 게임: 바보 모드. 라이어도 같은 주제의 다른 제시어를 받아 자기가 라이어인 줄 모른다 */
+  foolLiar: boolean;
 }
 
 /** 서버의 Drawing.Stroke. points는 x, y가 번갈아 오는 좌표(1000 x 750). clear면 판을 지운다 */
@@ -154,19 +168,19 @@ export interface ShellStep {
   moveMs: number;
 }
 
-/** 도토리 찾기 이번 라운드. inMs 뒤 ball 자리 다람쥐가 도토리를 보여주고 숨긴 다음 steps대로 섞는다 (서버 Shell) */
+/** 도토리 찾기 이번 라운드. inMs 뒤 balls 자리 다람쥐들이 도토리를 보여주고 숨긴 다음 steps대로 섞는다 (서버 Shell) */
 export interface ShellCups {
   round: number;
   count: number;
-  ball: number;
+  balls: number[];
   steps: ShellStep[];
   inMs: number;
-  /** 자리마다 이번 라운드에 골랐는지 (어디를 골랐는지는 공개 때까지 숨긴다) */
+  /** 자리마다 이번 라운드에 도토리 수만큼 다 골랐는지 (어디를 골랐는지는 공개 때까지 숨긴다) */
   picked: boolean[];
-  /** 지난 라운드의 정답 자리(-1 없음), 자리마다 고른 다람쥐(-1 안 고름)와 얻은 점수 */
-  lastBall: number;
-  lastPicks: number[];
-  lastGains: number[];
+  /** 지난 라운드의 정답 자리들(첫 라운드면 비어 있다), 자리마다 고른 다람쥐들과 고른 것마다 얻은 점수 */
+  lastBalls: number[];
+  lastPicks: number[][];
+  lastGains: number[][];
 }
 
 /** 알까기 판(서버 Alkkagi.Table). 중심 (500, 500), 중심에서 변까지 500인 정다각형. shot.frames는 방금 튕긴 수의 움직임(40fps, 돌마다 x, y) */
@@ -233,6 +247,58 @@ export interface MixCard {
   gains: number[] | null;
 }
 
+/** 10초 맞추기의 이번 라운드(서버 TenSeconds.Card). inMs는 시계가 출발할 때까지 남은 시간(출발했으면 음수), done은 내가 눌렀는지, times(ms, 안 눌렀으면 -1)와 won은 공개하는 동안만, past는 끝난 라운드마다 점수를 얻은 자리들 */
+export interface TenSecCard {
+  round: number;
+  inMs: number;
+  done: boolean;
+  times: number[] | null;
+  won: boolean[] | null;
+  past: number[][];
+}
+
+/**
+ * 순서 외우기(서버 Sequence.Card). length는 외울 칸 수, step은 이번 차례에 맞힌 칸 수, presses는 지금까지 누른 횟수, recent는 그중 최근 것.
+ * missed는 방금 탈락한 자리(-1 없음), wrong은 누른 칸(-1 시간 초과), right는 눌러야 했던 칸(-1 없음)
+ */
+export interface SequenceCard {
+  length: number;
+  step: number;
+  presses: number;
+  recent: number[];
+  missed: number;
+  wrong: number;
+  right: number;
+  out: boolean[];
+}
+
+/**
+ * 라이어 게임의 이번 라운드(서버 Liar.Card). word는 내 제시어(라이어와 관전자는 null), liar는 내가 라이어인지(바보 모드에서는 늘 false),
+ * lines는 설명(시간을 넘겼으면 빈 글), vote는 내가 고른 자리(-1 아직), again은 동점이라 한 바퀴 더 하는 중인지, reveal은 공개하는 동안만, past는 끝난 라운드마다 라이어였던 자리
+ */
+export interface LiarCard {
+  round: number;
+  phase: "SPEAK" | "VOTE" | "GUESS" | "REVEAL";
+  topic: string;
+  word: string | null;
+  liar: boolean;
+  lines: { seat: number; text: string }[];
+  voted: boolean[];
+  vote: number;
+  again: boolean;
+  reveal: { liar: number; word: string; decoy: string | null; votes: number[]; caught: boolean; guess: string | null; gains: number[] } | null;
+  past: number[];
+}
+
+/** 블랙잭의 이번 판(서버 Blackjack.Table). 카드 번호는 원카드와 같고 딜러의 덮인 카드는 -1. outcome과 gain은 결과를 보여주는 동안만 */
+export interface BlackjackTable {
+  round: number;
+  phase: "BET" | "PLAY" | "SETTLE";
+  dealer: number[];
+  dealerTotal: number;
+  hands: { bet: number; cards: number[]; total: number; done: boolean; outcome: "BLACKJACK" | "WIN" | "PUSH" | "LOSE" | "BUST" | null; gain: number; rescued: boolean }[];
+}
+
 /** 눈싸움 판(서버 Snowball.Table). wind는 -10~10이고 양수면 오른쪽. shot은 방금 던진 것, part는 맞은 부위(0 머리, 1 몸통, 2 밑동, -1 빗나감), frames는 눈덩이의 [x, y, x, y, ...] (40fps) */
 export interface SnowballTable {
   hp: number[];
@@ -254,6 +320,10 @@ export interface OneCardTable {
   hand: number[];
   playable: number[];
   oneCard: number | null;
+  /** 원카드를 외치고 아직 한 장인 자리들 */
+  called: number[];
+  /** 지금까지 누구든 외친 횟수. 늘면 event가 그 결과다 */
+  calls: number;
   event: { seat: number; text: string } | null;
   /** 다 턴 자리를 순위대로. 끝나면 꼴찌까지 모두 */
   ranks: number[];
@@ -312,6 +382,11 @@ export interface RoomState {
   quiz: QuizCard | null;
   /** 색 맞추기의 이번 라운드. 색 맞추기가 아니면 null */
   mix: MixCard | null;
+  /** 10초 맞추기, 순서 외우기, 라이어 게임, 블랙잭의 이번 라운드. 그 게임이 아니면 null */
+  tenSec: TenSecCard | null;
+  sequence: SequenceCard | null;
+  liar: LiarCard | null;
+  blackjack: BlackjackTable | null;
   /** 랜덤 게임을 하는 중이거나 막 끝났으면. 그동안 game과 rules는 지금 하는(막 끝난) 게임의 것이고, 쉬는 동안 playing은 false */
   medley: MedleyCard | null;
   /** 대기 중 자리마다 준비했는지. 방장은 늘 false(시작 버튼을 누른다) */
@@ -322,6 +397,8 @@ export interface RoomState {
   booked: boolean;
   /** 지난 판이 기권(퇴장 포함)으로 끝났는지. 그러면 결과를 바로 띄운다 */
   resigned: boolean;
+  /** 자리마다 이번 판에서 기권하거나 나간 사람의 닉네임(없으면 null). 나갔으면 players의 그 자리는 null */
+  quit: (string | null)[];
   /** 이 방에서 이어지는 연승(게임 종류와 상관없이). 2연승부터, 아니면 null */
   streak: { name: string; count: number } | null;
   /** 땅따먹기: 자리마다 긋는 중인 선(꼭짓점 y * 31 + x들). moves가 자리마다 지금 꼭짓점 */
@@ -341,8 +418,12 @@ export interface RoomState {
   offline: string[];
   /** 이 상태를 받은 시점에 이번 차례의 남은 시간(ms). 제한이 없으면 null */
   turnMs: number | null;
-  /** 내 세션 id. 다시 연결했을 때 자리를 되찾는 데 쓴다 */
+  /** 준비한 사람이 기다리는데 방장이 시작하지 않을 때, 방장이 바뀌기까지 남은 시간(ms). 재지 않으면 null */
+  hostMs: number | null;
+  /** 다시 연결했을 때 자리를 되찾는 나만의 비밀 값. 되찾을 때마다 바뀐다 */
   session: string;
+  /** 이 상태를 받은 시각(이 컴퓨터 시계). 서버가 아니라 받을 때 적는다. turnMs 같은 남은 시간을 여기부터 센다 */
+  at: number;
   me: number;
 }
 
@@ -394,7 +475,7 @@ export function useChat() {
     };
 
     const changeRoom = (next: RoomState | null) => {
-      setRoom(next);
+      setRoom(next && { ...next, at: Date.now() });
       if (next) {
         setInvite(null);
         sessionStorage.setItem(ROOM_SESSION_KEY, next.session);
@@ -472,7 +553,7 @@ export function useChat() {
         client.subscribe("/user/queue/room-pointer", (frame) => pointerRef.current?.(JSON.parse(frame.body)));
         client.subscribe("/user/queue/room-history", (frame) => setRoomMessages(merge(JSON.parse(frame.body))));
         client.subscribe("/user/queue/room-chat", (frame) => {
-          const msg = withMine(JSON.parse(frame.body));
+          const msg = { ...withMine(JSON.parse(frame.body)), at: Date.now() };
           setRoomMessages((prev) => [...prev, msg].slice(-MAX_MESSAGES));
         });
 

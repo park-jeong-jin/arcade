@@ -16,6 +16,8 @@ import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBr
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
 
+import java.util.EnumSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -33,6 +35,14 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
             "/topic/public", "/topic/users", "/topic/rooms",
             "/user/queue/errors", "/user/queue/joined", "/user/queue/renamed", "/app/chat.history",
             "/user/queue/room", "/user/queue/room-chat", "/user/queue/room-history", "/user/queue/room-draw", "/user/queue/room-pointer", "/user/queue/invite");
+
+    /** 클라이언트가 보낼 수 있는 명령. MESSAGE를 받으면 브로커가 그대로 배달해 남을 사칭할 수 있으니, 쓰는 것만 받는다 */
+    private static final Set<StompCommand> COMMANDS = EnumSet.of(StompCommand.CONNECT, StompCommand.STOMP, StompCommand.DISCONNECT,
+            StompCommand.SUBSCRIBE, StompCommand.UNSUBSCRIBE, StompCommand.SEND);
+
+    /** 도배 막기: 연결마다 초당 RATE만큼 차는 BURST짜리 통에서 요청마다 덜어 쓴다. 채팅처럼 드문 요청은 10, 포인터·그림·수(손으로는 초당 40번쯤)는 1 */
+    private static final double RATE = 60, BURST = 200;
+    private static final Set<String> FREQUENT = Set.of("/app/room.pointer", "/app/room.draw", "/app/room.move", "/app/room.jar", "/app/room.shoot");
 
     private final TaskScheduler heartbeatScheduler;
 
@@ -73,12 +83,32 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                 StompHeaderAccessor accessor = StompHeaderAccessor.wrap(message);
                 String destination = accessor.getDestination();
                 StompCommand command = accessor.getCommand();
-                if (command == StompCommand.SUBSCRIBE && !SUBSCRIBABLE.contains(destination)
+                // 하트비트는 명령이 없고, 끊는 것(DISCONNECT)은 정리해야 하니 버리지 않는다
+                if (command != null && command != StompCommand.DISCONNECT
+                        && flooding(accessor.getSessionAttributes(), command == StompCommand.SEND && destination != null && !FREQUENT.contains(destination) ? 10 : 1)) {
+                    return null; // 버린다
+                }
+                if (command != null && !COMMANDS.contains(command)
+                        || command == StompCommand.SUBSCRIBE && !SUBSCRIBABLE.contains(destination)
                         || command == StompCommand.SEND && (destination == null || !destination.startsWith("/app/"))) {
-                    throw new MessagingException("허용되지 않는 경로입니다: " + destination);
+                    throw new MessagingException("허용되지 않는 요청입니다: " + command + " " + destination);
                 }
                 return message;
             }
         });
+    }
+
+    /** 이 연결이 너무 많이 보내고 있는지. 한 연결의 요청은 순서대로 오지만, 만약을 위해 잠근다 */
+    private static boolean flooding(Map<String, Object> attrs, int cost) {
+        if (attrs == null) return false;
+        double[] bucket = (double[]) attrs.computeIfAbsent("rate", k -> new double[] {BURST, System.nanoTime()}); // {남은 양, 마지막 시각}
+        synchronized (bucket) {
+            long now = System.nanoTime();
+            bucket[0] = Math.min(BURST, bucket[0] + (now - bucket[1]) / 1e9 * RATE);
+            bucket[1] = now;
+            if (bucket[0] < cost) return true;
+            bucket[0] -= cost;
+            return false;
+        }
     }
 }

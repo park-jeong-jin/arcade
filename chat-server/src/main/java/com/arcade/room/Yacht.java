@@ -126,11 +126,6 @@ class Yacht extends ScoreGame {
         return until;
     }
 
-    /** 아직 한 번도 안 굴렸는지. 시간을 넘긴 알림 문구를 고르는 데 쓴다 */
-    boolean unrolled() {
-        return rolls == 0;
-    }
-
     @Override
     public void resign(int player) {
         super.resign(player);

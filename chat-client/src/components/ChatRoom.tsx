@@ -76,7 +76,7 @@ export default function ChatRoom({
   // 새 메시지가 오면 채팅 목록 안에서만 맨 아래로 (scrollIntoView는 바깥 화면까지 끌어내린다)
   useEffect(() => {
     const el = listRef.current;
-    if (el && atBottom.current) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+    if (el && atBottom.current) el.scrollTop = el.scrollHeight; // 부드럽게 내리면 내려가는 동안 온 메시지를 놓치고 그 자리에 멈춘다
   }, [list]);
 
   const submit = (e: FormEvent) => {
@@ -90,12 +90,13 @@ export default function ChatRoom({
     <div className="chat">
       <header>
         {room ? (
-          (['room', 'all'] as const).map((t) => (
-            <button key={t} type="button" className="tab" aria-pressed={t === active} onClick={() => setTab(t)}>
+          (['room', 'all'] as const).map((t) => {
+            const latest = lastChat(lists[t]); // 새로 들어온 방에는 아직 없다
+            return <button key={t} type="button" className="tab" aria-pressed={t === active} onClick={() => setTab(t)}>
               {t === 'room' ? '게임방' : '전체'}
-              {t !== active && lastChat(lists[t]) !== seen[t] && <i className="unread" role="img" aria-label="새 메시지" />}
-            </button>
-          ))
+              {t !== active && latest && latest !== seen[t] && <i className="unread" role="img" aria-label="새 메시지" />}
+            </button>;
+          })
         ) : (
           <strong>전체 채팅</strong>
         )}

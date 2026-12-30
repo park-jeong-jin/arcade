@@ -5,6 +5,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Deque;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.IntStream;
 
 /**
@@ -42,10 +44,11 @@ class OneCard implements Game {
     /**
      * 자리마다 보여줄 판. top은 바닥 맨 위 카드, suit는 지금 맞춰야 할 무늬(-1 아무거나), penalty는 쌓인 공격 장수,
      * deck은 남은 카드 수, counts는 자리마다 손패 수(다 털었으면 0, 파산하거나 나갔으면 -1), hand와 playable은 내 손패와 지금 낼 수 있는 카드,
-     * oneCard는 원카드를 외칠 수 있는 자리, ranks는 다 턴 자리를 순위대로(끝나면 꼴찌까지). hand는 받은 순서다
+     * oneCard는 원카드를 외칠 수 있는 자리, called는 원카드를 외치고 아직 한 장인 자리들, calls는 지금까지 누구든 외친 횟수(잘못 외친 것도. 늘면 화면에 크게 띄운다),
+     * ranks는 다 턴 자리를 순위대로(끝나면 꼴찌까지). hand는 받은 순서다
      */
     record Table(int top, int suit, int penalty, boolean clockwise, int deck, List<Integer> counts,
-                 List<Integer> hand, List<Integer> playable, Integer oneCard, Event event, List<Integer> ranks) {}
+                 List<Integer> hand, List<Integer> playable, Integer oneCard, List<Integer> called, int calls, Event event, List<Integer> ranks) {}
 
     private final List<List<Integer>> hands;
     private final Deque<Integer> deck;                    // 맨 앞이 맨 위
@@ -57,6 +60,8 @@ class OneCard implements Game {
     private int suit;
     private int penalty;
     private Integer oneCard;
+    private final Set<Integer> called = new TreeSet<>(); // 원카드를 외치고 아직 한 장인 자리
+    private int calls;
     private Event event;
     private final List<Integer> ranks = new ArrayList<>();   // 다 턴 순서. 끝나면 남은 사람과 빠진 사람까지 붙여 최종 순위가 된다
     private final List<Integer> dropped = new ArrayList<>(); // 파산하거나 나간 순서
@@ -118,6 +123,7 @@ class OneCard implements Game {
             throw new IllegalArgumentException("바꿀 무늬를 골라주세요.");
         }
         hand.remove(Integer.valueOf(card));
+        called.remove(player);
         pile.add(card);
         moves.add(card);
         suit = rankOf(card) == 7 ? chosen : suitOf(card);
@@ -157,6 +163,7 @@ class OneCard implements Game {
     }
 
     private void call(int player) {
+        calls++;
         if (oneCard == null) {
             // 버튼은 늘 켜져 있어 눈치껏 누른다. 아무도 한 장이 아닐 때 누르면 누른 사람이 한 장 벌칙
             take(player, 1);
@@ -167,6 +174,7 @@ class OneCard implements Game {
         int target = oneCard;
         oneCard = null;
         if (player == target) {
+            called.add(player);
             event = new Event(player, "원카드!");
         } else {
             take(target, 1);
@@ -187,6 +195,7 @@ class OneCard implements Game {
             }
             if (deck.isEmpty()) break;
             hands.get(player).add(deck.poll());
+            called.remove(player);
         }
         return got;
     }
@@ -215,6 +224,7 @@ class OneCard implements Game {
         dropped.add(player);
         deck.addAll(hands.get(player));
         hands.get(player).clear();
+        called.remove(player);
         if (oneCard != null && oneCard == player) oneCard = null;
         if (!endIfLast() && turn == player) {
             turn = next(turn);
@@ -265,7 +275,7 @@ class OneCard implements Game {
         List<Integer> playable = playing() && seat == turn ? hand.stream().filter(this::canPlay).sorted().toList() : List.of();
         // 빠진 사람은 -1, 다 턴 사람은 0
         List<Integer> counts = IntStream.range(0, hands.size()).mapToObj(p -> dropped.contains(p) ? -1 : hands.get(p).size()).toList();
-        return new Table(top(), suit, penalty, dir == 1, deck.size(), counts, hand, playable, oneCard, event, List.copyOf(ranks));
+        return new Table(top(), suit, penalty, dir == 1, deck.size(), counts, hand, playable, oneCard, List.copyOf(called), calls, event, List.copyOf(ranks));
     }
 
     List<Integer> hand(int seat) {

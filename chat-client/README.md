@@ -32,7 +32,7 @@ http://localhost:5173 접속. 브라우저 창 2개를 열면 서로 대화가 �
 ## 구조
 ```
 src/hooks/useChat.ts          소켓 연결/구독/전송 로직 전부 (여기만 보면 흐름 이해 가능)
-src/hooks/useAlert.ts         내 차례·초대를 탭 제목과 소리로 알리기 (소리는 설정에서 끔)
+src/hooks/useAlert.ts         내 차례·초대를 탭 제목과 소리로 알리기, 짧은 효과음 play (소리는 설정에서 끔)
 src/components/MenuBar.tsx    맨 위 메뉴바 (연결 상태, 내 닉네임, 설정)
 src/components/RoomList.tsx   방 목록, 방 만들기
 src/components/GameRoom.tsx   게임방 (자리, 준비·시작, 순위, 결과, 오목처럼 칸을 누르는 판)

@@ -30,6 +30,10 @@ public enum GameType {
     QUIZ("퀴즈", 1, 6),
     COLORMIX("색 맞추기", 1, 6),
     PAIRS("짝 맞추기", 2, 4),
+    TENSEC("10초 맞추기", 1, 6),
+    SEQUENCE("순서 외우기", 2, 6),
+    LIAR("라이어 게임", Liar.MIN_PLAYERS, 6),
+    BLACKJACK("블랙잭", 1, 6),
     /** 여러 게임을 이어서 한다. 판은 Room이 Medley에서 뽑아 만든다 */
     RANDOM("랜덤 게임", 2, 6);
 
@@ -62,12 +66,12 @@ public enum GameType {
             case TYPING -> Typing.sentences(players, rules.rounds());
             case MATH -> Typing.arithmetic(players, rules.rounds());
             case ONECARD -> OneCard.deal(players);
-            case SUM10 -> new SumTen(players);
+            case SUM10 -> new SumTen(players, rules.sumTarget());
             // 반응속도도 rounds를 목표 점수로 쓴다
             case REACTION -> new Reaction(players, rules.rounds());
             case ARROWS -> new Arrows(players, rules.sideways());
             case TERRITORY -> new Territory(players);
-            case SHELL -> new Shell(players, rules.rounds(), rules.crowd());
+            case SHELL -> new Shell(players, rules.rounds(), rules.crowd(), rules.acorns());
             case ALKKAGI -> new Alkkagi(players, rules.alkkagiMode(), rules.turnSeconds(), rules.alkkagiBlocks());
             case TOWER -> new Tower(players);
             case PLANETS -> new Planets(players);
@@ -76,7 +80,11 @@ public enum GameType {
             case SNOWBALL -> new Snowball();
             case QUIZ -> new Quiz(players, rules.rounds(), rules.quizKinds());
             case COLORMIX -> new ColorMix(players, rules.rounds());
-            case PAIRS -> new Pairs(players);
+            case PAIRS -> new Pairs(players, rules.pairs());
+            case TENSEC -> new TenSeconds(players, rules.rounds());
+            case SEQUENCE -> new Sequence(players);
+            case LIAR -> new Liar(players, rules.rounds(), rules.foolLiar());
+            case BLACKJACK -> new Blackjack(players, rules.rounds());
             case RANDOM -> throw new IllegalStateException("랜덤 게임은 Medley가 고른 게임으로 만든다");
         };
     }

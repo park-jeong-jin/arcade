@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useSpaceKey, type BoardProps } from './Board';
+import { Clock, TOUCH, useSpaceKey, type BoardProps } from './Board';
 
 const W = 1000, H = 1400, FH = 80, GROUND = H - 120; // 서버 Tower.WIDTH. 층 높이와 땅 높이는 화면용
 const SWING = 220; // 블록이 판 밖으로 이만큼까지 나갔다 돌아온다
@@ -198,6 +198,7 @@ export default function TowerBoard({ room, canMove, onMove, children }: BoardPro
   const [t0, setT0] = useState(0);
   const [now, setNow] = useState(0);
   const [sent, setSent] = useState<{ x: number; n: number } | null>(null); // 보내고 답을 기다리는 블록
+  const [held, setHeld] = useState<number | null>(null); // 손가락을 댄 순간의 블록 자리. 쓸어서 화면을 넘기는 것이면 버린다
   const [miss, setMiss] = useState<Piece | null>(null);
   const [perfect, setPerfect] = useState(0);
 
@@ -211,7 +212,14 @@ export default function TowerBoard({ room, canMove, onMove, children }: BoardPro
     }
     if (mine && !mine.fell) setMiss(null);
     setT0(performance.now());
-  }, [count, mine?.fell]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [count, mine?.fell, room.playing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 보낸 수가 연결이 끊기며 사라졌으면 답이 오지 않는다. 다시 움직이게 푼다
+  useEffect(() => {
+    if (canMove) return;
+    setSent(null);
+    setHeld(null);
+  }, [canMove]);
 
   useEffect(() => {
     if (!active || sent) return;
@@ -222,34 +230,35 @@ export default function TowerBoard({ room, canMove, onMove, children }: BoardPro
   }, [active, sent]);
 
   const left = Math.round(swingLeft(count, top.w, Math.max(0, now - t0) / 1000));
-  const drop = () => {
+  const drop = (x: number) => {
+    setHeld(null);
     if (!active || sent) return;
-    setSent({ x: left, n: count });
-    onMove(left);
+    setSent({ x, n: count });
+    onMove(x);
   };
-  useSpaceKey(drop);
+  useSpaceKey(() => drop(left), active);
 
+  const most = Math.max(10, ...room.towers.map((tw) => tw.floors.length / 2 - 1)); // 휴대폰의 높이 막대가 가득 차는 층
   const others = room.towers.map((tw, i) => ({ tw, i })).filter(({ i }) => i !== me && names[i] !== null);
   return (
     <div className="tower-area">
-      {/* 내 탑 영역 어디를 눌러도 떨어뜨린다(제목줄·여백 포함). 마우스는 왼쪽 버튼만 */}
-      <div className={`tower-main${active ? ' live' : ''}`} onPointerDown={(e) => { if (e.button === 0) drop(); }}>
-        {mine ? (
-          <>
-            <p className="tower-head" role="status">
-              <strong>{count - 1}층</strong>
-              <span>{mine.fell ? '빗나갔어요! 여기까지' : active ? '클릭하거나 스페이스로 멈추세요' : ''}</span>
-            </p>
-            <svg className={`tower-view${active ? ' live' : ''}${mine.fell ? ' fell' : ''}`} viewBox={`0 0 ${W} ${H}`}>
+      {/* 내 탑 영역 어디를 눌러도 떨어뜨린다(제목줄·여백 포함). 마우스는 왼쪽 버튼만.
+          손가락은 뗄 때 떨어뜨린다(자리는 댄 순간). 쓸어 넘기면 브라우저가 pointercancel을 보낸다 */}
+      <div className={`tower-main${active ? ' live' : ''}`}
+        onPointerDown={(e) => { if (e.button !== 0) return; if (e.pointerType === 'touch') setHeld(left); else drop(left); }}
+        onPointerUp={() => { if (held !== null) drop(held); }} onPointerCancel={() => setHeld(null)}>
+        <div className="clock-bar"><Clock room={room} label={!mine ? '관전 중이에요' : mine.fell ? '빗나갔어요! 여기까지' : TOUCH ? '눌러서 멈추세요' : '클릭 또는 스페이스!'} own={active} /></div>
+        {mine && (
+          <div className="tower-frame">
+            <strong className="tower-count">{count - 1}층</strong>
+            <svg preserveAspectRatio="xMidYMax meet" className={`tower-view${active ? ' live' : ''}${mine.fell ? ' fell' : ''}`} viewBox={`0 0 ${W} ${H}`}>
               <rect width={W} height={H} fill="#d6e4fb" />
               <Stack floors={mine.floors} cam={camFor(count)} miss={miss}>
-                {active && <Block x={sent ? sent.x : left} y={GROUND - (count + 1) * FH} w={top.w} i={count} />}
+                {active && <Block x={sent?.x ?? held ?? left} y={GROUND - (count + 1) * FH} w={top.w} i={count} />}
               </Stack>
-              {perfect > 0 && <text key={perfect} className="tower-perfect" x={W / 2} y={260}>딱!</text>}
+              {perfect > 0 && <text key={perfect} className="tower-perfect" x={W / 2} y={300}>딱!</text>}
             </svg>
-          </>
-        ) : (
-          <p className="tower-head"><span>관전 중이에요</span></p>
+          </div>
         )}
       </div>
       {others.length > 0 && (
@@ -260,6 +269,8 @@ export default function TowerBoard({ room, canMove, onMove, children }: BoardPro
                 <rect width={W} height={H} fill="#d6e4fb" />
                 <Stack floors={tw.floors} cam={camFor(tw.floors.length / 2)} />
               </svg>
+              {/* 휴대폰에서는 그림 대신 높이만 */}
+              <div className="tower-rail" aria-hidden="true"><i className={`m${i}`} style={{ '--n': tw.floors.length / 2 - 1, '--most': most } as React.CSSProperties} /></div>
               <span><b>{names[i]}</b> {tw.floors.length / 2 - 1}층{tw.fell ? ' · 끝' : ''}</span>
             </li>
           ))}

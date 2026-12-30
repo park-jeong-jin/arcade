@@ -25,7 +25,7 @@ room/<게임>.java                     게임마다 하나 (Omok, Bingo, Alkkagi
 config/ErrorAdvice.java              잘못된 요청을 /user/queue/errors 로 거절
 chat/ChatMessage.java                메시지 형식 (type, sender, content, timestamp)
 ../resources/quiz.tsv                퀴즈의 상식(32)·사자성어(8)·신조어(16) 문제. 한 줄은 탭으로 나눈 종류, 문제, 정답, 받아줄 다른 답(|로 구분, 없어도 됨)
-../resources/lol-quiz.tsv            퀴즈의 롤 문제. 패치로 가격이 바뀌면 python3 scripts/lol-quiz.py 로 다시 만든다 (라이엇 공개 데이터)
+../resources/lol-quiz.tsv            퀴즈의 롤 문제. 패치로 챔피언이나 아이템이 바뀌면 python3 scripts/lol-quiz.py 로 다시 만든다 (라이엇 공개 데이터)
 ```
 
 ## 메시지 경로
@@ -34,24 +34,28 @@ chat/ChatMessage.java                메시지 형식 (type, sender, content, ti
 | 클라이언트 → 서버 | `/app/chat.join` | `{ "type":"JOIN", "sender":"희망 닉네임 (없으면 랜덤)" }` |
 | 클라이언트 → 서버 | `/app/chat.send` | `{ "type":"CHAT", "content":"내용" }` |
 | 클라이언트 → 서버 | `/app/chat.rename` | `{ "type":"RENAME", "sender":"새 닉네임" }` |
-| 클라이언트 → 서버 | `/app/room.create` | `{ "title":"제목", "game":"OMOK" }` |
-| 클라이언트 → 서버 | `/app/room.join` | `{ "id":1, "spectate":false }` 관전은 true |
-| 클라이언트 → 서버 | `/app/room.resume` | `{ "session":"예전 세션 id", "newTab":false }` 자리가 남아 있으면 되찾음 (대기실에서 탭을 닫았으면 3초, 그 밖에는 30초, 탑 쌓기처럼 각자 하는 게임은 끝날 때까지). `newTab`이 true면 다른 탭에서 하는 중일 때 뺏지 않음. 늦었으면 `/user/queue/room`으로 `null` |
-| 클라이언트 → 서버 | `/app/room.seat` | `{ "seat":0 }` 자리 이동. 0 흑, 1 백, -1 관전 |
-| 클라이언트 → 서버 | `/app/room.move` | `{ "cell":112 }` (y * 15 + x) |
-| 클라이언트 → 서버 | `/app/room.rules` | `{ "noThreeThree":true, "noFourFour":false, "noOverline":false, "turnSeconds":30 }` 방장만, 게임 중이 아닐 때 |
-| 클라이언트 → 서버 | `/app/room.start`, `/app/room.leave` | 시작(방장만, 이어서 하면 흑백 교대), 나가기 |
-| 클라이언트 → 서버 | `/app/room.chat` | `{ "type":"CHAT", "content":"내용" }` 같은 방 사람에게만 |
+| 클라이언트 → 서버 | `/app/room.*` | 방과 게임에 관한 모든 요청. 전체 목록과 형식은 `RoomController`의 `@MessageMapping`과 `…Request` 레코드 |
+| 클라이언트 → 서버 | `/app/room.resume` | `{ "session":"방 상태로 받은 비밀 값", "newTab":false }` 자리가 남아 있으면 되찾음 (대기실에서 탭을 닫았으면 3초, 그 밖에는 30초, 탑 쌓기처럼 각자 하는 게임은 끝날 때까지). `newTab`이 true면 다른 탭에서 하는 중일 때 뺏지 않음. 늦었으면 `/user/queue/room`으로 `null` |
 | 서버 → 본인 | `/user/queue/room-chat` | 내가 있는 방의 CHAT / NOTICE(참가, 퇴장, 결과 등 알림) 메시지 |
 | 서버 → 본인 | `/app/chat.history` 구독 | 최근 전체 채팅 배열 (구독할 때 한 번) |
 | 서버 → 본인 | `/user/queue/room-history` | 방에 다시 연결했을 때 최근 게임방 채팅 배열 |
 | 서버 → 본인 | `/user/queue/room` | 내가 있는 방의 전체 상태. 나가면 `null` |
+| 서버 → 본인 | `/user/queue/room-draw`, `/user/queue/room-pointer` | 같은 방 사람이 그린 선, 움직인 포인터 |
+| 서버 → 본인 | `/user/queue/invite` | 방에 초대받음 |
 | 서버 → 전체 | `/topic/rooms` | 방 목록. 바뀔 때마다 전체 전송 |
 | 서버 → 본인 | `/user/queue/joined` | 입장 완료. `sender`가 배정된 닉네임 |
 | 서버 → 본인 | `/user/queue/renamed` | 변경 완료. `sender`가 새 닉네임 |
 | 서버 → 본인 | `/user/queue/errors` | 거절 사유 (텍스트) |
 | 서버 → 전체 | `/topic/users` | 접속 중인 닉네임 배열. 입장/변경/퇴장 때마다 전체 목록 전송 |
 | 서버 → 전체 | `/topic/public` | JOIN / CHAT / RENAME / LEAVE 메시지 |
+
+클라이언트가 보낼 수 있는 명령과 구독할 수 있는 경로는 `WebSocketConfig`에 적힌 것뿐입니다. 한 연결이 너무 많이 보내면 넘친 요청은 조용히 버립니다. 새 구독 경로를 만들면 `SUBSCRIBABLE`에도 넣으세요.
+
+## 테스트
+```bash
+mvn test
+```
+게임 규칙은 `RoomCheck`, 연결·권한·타이머는 서버를 띄우는 `ServerTest`가 봅니다.
 
 ## 다음에 붙여볼 것
 - 서버 여러 대: `enableStompBrokerRelay`로 RabbitMQ 연결, 또는 Redis Pub/Sub

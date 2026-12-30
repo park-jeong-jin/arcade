@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -14,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -28,6 +30,8 @@ class Room {
 
     static final int SPECTATOR = -1;
     static final int MAX_TITLE = 30;
+    /** 방장이 시작하기를 기다려 주는 시간. 클라이언트 GameRoom.tsx의 안내(1분)와 같다 */
+    static final long HOST_MS = 60_000;
 
     /** 게임 전체에 시간 하나를 쓰는 게임. 수를 둬도 다시 재지 않는다 */
     private static final Set<GameType> ONE_CLOCK =
@@ -77,21 +81,24 @@ class Room {
      * lines는 땅따먹기에서 자리마다 긋는 중인 선(꼭짓점들). cups는 도토리 찾기의 이번 라운드(섞는 순서와 지난 라운드 정답). alkkagi는 알까기 판(돌과 방금 튕긴 수의 움직임). towers는 탑 쌓기에서 자리마다 쌓은 층. jars는 공 합치기에서 자리마다 통. snowball은 눈싸움 판(체력, 바람, 방금 던진 궤적). 반응속도는 movers·results가 라운드마다 맞힌 자리와 반응 시간(ms)이고 scores가 점수.
      * quiz는 퀴즈의 이번 문제(틀린 횟수는 본인 것만).
      * mix는 색 맞추기의 이번 라운드(남의 배합은 공개할 때만).
+     * tenSec은 10초 맞추기, sequence는 순서 외우기, liar는 라이어 게임(내 제시어만), blackjack은 블랙잭의 이번 라운드.
      * medley는 랜덤 게임의 점수와 다음 게임. 랜덤 게임이면 game과 rules는 지금 하는(막 끝난) 게임의 것이고, playing은 판 사이에 쉬는 동안 false다.
      * reserved는 다음 판을 예약한 관전자. 게임이 끝나면 자리에 앉지만 지난 판의 참가자는 아니라서, 다음 판이 시작될 때까지 남겨 구분한다. booked는 내가 그중 하나인지.
      * resigned는 지난 판이 기권(퇴장 포함)으로 끝났는지. 마지막 수를 보여줄 필요가 없어 결과를 바로 띄우는 데 쓴다.
-     * offline은 연결이 끊겨 기다리는 사람들, turnMs는 이번 차례의 남은 시간(제한이 없으면 null),
-     * session은 본인의 세션 id로 다시 연결했을 때 자리를 되찾는 데 쓴다 (남에게 보내면 안 된다)
+     * quit은 자리마다 이번 판에서 기권하거나 나간 사람의 닉네임(없으면 null). 나갔으면 players의 그 자리는 null이다.
+     * offline은 연결이 끊겨 기다리는 사람들, turnMs는 이번 차례의 남은 시간(제한이 없으면 null), hostMs는 방장이 바뀌기까지 남은 시간(재지 않으면 null),
+     * session은 다시 연결했을 때 자리를 되찾는 본인만의 비밀 값이다 (남에게 보내면 안 된다). 웹소켓 세션 id는 예측할 수 있어 쓰지 않는다
      */
     record View(long id, String title, GameType game, List<String> players, List<String> seatNames, int minPlayers,
                 List<String> spectators,
                 List<Integer> moves, Map<Integer, String> forbidden, boolean playing, String winner,
                 Rules rules, String host, boolean isHost, int me,
-                List<Integer> winLine, List<String> offline, Long turnMs, String session,
+                List<Integer> winLine, List<String> offline, Long turnMs, Long hostMs, String session,
                 int[] board, int turn, List<Integer> legal, List<Integer> movers, List<String> results, String answer,
                 String prompt, List<Integer> scores, List<Drawing.Stroke> strokes, List<Boolean> ready,
-                OneCard.Table table, Reaction.Target reaction, Shell.Cups cups, List<List<Integer>> lines, Alkkagi.Table alkkagi, List<Tower.Stack> towers, List<Planets.Jar> jars, Snowball.Table snowball, Quiz.Card quiz, ColorMix.Card mix, Medley.Card medley, List<Boolean> standby,
-                List<String> reserved, boolean booked, boolean resigned, Streak streak) {}
+                OneCard.Table table, Reaction.Target reaction, Shell.Cups cups, List<List<Integer>> lines, Alkkagi.Table alkkagi, List<Tower.Stack> towers, List<Planets.Jar> jars, Snowball.Table snowball, Quiz.Card quiz, ColorMix.Card mix,
+                TenSeconds.Card tenSec, Sequence.Card sequence, Liar.Card liar, Blackjack.Table blackjack, Medley.Card medley, List<Boolean> standby,
+                List<String> reserved, boolean booked, boolean resigned, Streak streak, List<String> quit) {}
 
     final long id;
     final ChatLog chat = new ChatLog(); // 최근 게임방 채팅. 다시 연결한 사람에게 보내 준다
@@ -99,8 +106,10 @@ class Room {
     private GameType game;
     private String[] seats;                                          // 세션 id. 빈자리는 null
     private final Map<String, String> names = new LinkedHashMap<>(); // 방 안의 모두: 세션 id -> 닉네임
+    private final Map<String, String> keys = new HashMap<>();        // 세션 id -> 자리를 되찾는 비밀 값. 되찾을 때마다 바뀐다
     private final Set<String> offline = new HashSet<>();             // 연결이 끊겨 자리를 비워둔 세션 id
     private String host; // 세션 id. 처음 들어온 사람이고, 나가면 남은 사람이 이어받는다
+    private long hostBy; // 방장이 이때(ms)까지 시작하지 않으면 방장이 넘어간다. 기다리는 사람이 없으면 0
     private Rules rules = Rules.DEFAULT;
     private Game match = NONE;
     private Medley medley; // 랜덤 게임을 하는 중이거나 막 끝났으면. 아니면 null
@@ -112,7 +121,7 @@ class Room {
     private int dealt; // 이번 판을 시작한 인원
     private String streaker; // 마지막으로 이긴 사람의 세션 id와 이어서 이긴 판 수. 비기면 끊긴다
     private int wins;
-    private final Set<Integer> quit = new HashSet<>(); // 이번 판에서 기권하거나 나간 자리. 점수가 높아도 1등이 아니다
+    private final Map<Integer, String> quit = new HashMap<>(); // 이번 판에서 기권하거나 나간 자리와 그때 닉네임. 점수가 높아도 1등이 아니다
 
     Room(long id, String title, GameType game) {
         this.id = id;
@@ -130,6 +139,7 @@ class Room {
             throw new IllegalArgumentException("게임 중에는 관전으로만 들어올 수 있습니다.");
         }
         names.put(session, name);
+        keys.put(session, UUID.randomUUID().toString());
         if (host == null) {
             host = session;
         }
@@ -156,6 +166,7 @@ class Room {
         }
         standby.remove(session);
         reserved.remove(session);
+        if (session.equals(host)) hostBy = 0; // 방장이 자리에 있다
         if (seat != SPECTATOR) {
             seats[seat] = session;
             match = NONE; // 앉은 사람이 바뀌었으니 지난 판은 치운다
@@ -176,6 +187,7 @@ class Room {
         }
         if (medley != null) medley.leave(session);
         names.remove(session);
+        keys.remove(session);
         if (session.equals(streaker)) {
             streaker = null;
             wins = 0;
@@ -184,6 +196,7 @@ class Room {
         standby.remove(session);
         reserved.remove(session);
         if (session.equals(host)) {
+            hostBy = 0;
             // 연결된 사람 중에서 플레이어가 먼저, 없으면 가장 먼저 들어온 관전자. 모두 끊겼으면 끊긴 사람 중에서
             host = Stream.concat(Stream.of(seats), names.keySet().stream())
                     .filter(Objects::nonNull)
@@ -204,7 +217,7 @@ class Room {
     private void resign(int seat) {
         boolean theirTurn = match.turn() == seat;
         match.resign(seat);
-        quit.add(seat);
+        quit.put(seat, names.get(seats[seat]));
         resigned = !match.playing();
         recordWinner();
         // 게임이 마감을 정하면(deadline) 기권으로 라운드가 넘어가 마감이 바뀌었을 수 있다
@@ -233,6 +246,8 @@ class Room {
     void resume(String oldSession, String session, String name) {
         rename(oldSession, name);
         names.put(session, names.remove(oldSession));
+        keys.remove(oldSession);
+        keys.put(session, UUID.randomUUID().toString());
         offline.remove(oldSession);
         if (medley != null) medley.resume(oldSession, session);
         int seat = seatOf(oldSession);
@@ -241,6 +256,9 @@ class Room {
         }
         if (reserved.remove(oldSession)) {
             reserved.add(session);
+        }
+        if (standby.remove(oldSession)) {
+            standby.add(session);
         }
         if (oldSession.equals(host)) {
             host = session;
@@ -258,8 +276,10 @@ class Room {
     }
 
     void place(String session, int cell) {
-        int seat = playerSeat(session);
+        int seat = playerSeat(session), turn = match.turn();
         match.place(seat, cell);
+        // 원카드는 차례가 아니어도 외치니, 지금 차례의 시간을 다시 재지 않는다
+        if (match instanceof OneCard && cell == OneCard.CALL && match.playing() && match.turn() == turn) return;
         played();
     }
 
@@ -312,6 +332,14 @@ class Room {
         played();
     }
 
+    /** 게임을 진행하다 오류가 났다. 방이 멈추지 않게 판을 치운다 */
+    void abort() {
+        match = NONE;
+        medley = null;
+        winner = null;
+        deadline = 0;
+    }
+
     /** 시작. 앉은 사람을 앞자리부터 채우고, 같은 사람들끼리 이어서 하면 순서를 한 칸씩 돌린다 */
     void start(String session) {
         requireHostBeforeGame(session);
@@ -333,6 +361,7 @@ class Room {
         medley = null;
         if (game == GameType.RANDOM) {
             medley = new Medley(rules, seated.size(), ThreadLocalRandom.current());
+            dealt = seated.size();
             match = NONE;
             winner = null;
             startTurn();
@@ -361,16 +390,18 @@ class Room {
      * 판은 여러 길로 끝나니(수, 기권, 퇴장, 시간) 방이 바뀔 때마다 컨트롤러가 부른다
      */
     void settle() {
+        if (waitingForHost().isEmpty()) hostBy = 0;
+        else if (hostBy == 0) hostBy = System.currentTimeMillis() + HOST_MS;
         if (!medleyOn() || match.playing()) return;
         int players = seated().size();
         if (!medley.onBreak()) {
-            medley.award(seats, Medley.points(match, dealt, quit));
+            medley.award(seats, Medley.points(match, dealt, quit.keySet()));
             if (!medley.lastRound() && players >= game.minPlayers) medley.rest(players, Medley.BREAK_MS);
         }
         if (medley.onBreak() && players >= game.minPlayers) {
             medley.recheck(players);
         } else {
-            medley.end();
+            medley.end(seated());
             List<String> top = medley.top();
             winner = top.size() == 1 ? names.get(top.get(0)) : null;
         }
@@ -416,6 +447,7 @@ class Room {
         winner = null;
         reserved.clear();
         standby.retainAll(Arrays.asList(seats)); // 준비는 그대로 두고, 자리가 줄어 관전으로 간 사람만 푼다
+        hostBy = 0; // 방장이 자리에 있다. 기다리는 시간을 처음부터 다시 잰다
     }
 
     /** 준비하거나 푼다. 게임 밖에서 앉은 사람만. 방장은 시작 버튼을 누르니 준비하지 않는다 */
@@ -440,10 +472,31 @@ class Room {
             throw new IllegalArgumentException("연결이 끊긴 사람에게는 넘길 수 없습니다.");
         }
         host = seats[seat];
+        hostBy = 0;
         standby.remove(host); // 방장은 준비하지 않는다
     }
 
-    /** 방장이 준비하지 않는 사람을 관전으로 옮긴다. 얼마나 기다렸는지(15초)는 방장 화면이 센다 */
+    /**
+     * 준비하고 방장이 시작하기를 기다리는 사람들. 인원이 모자라면 방장도 시작할 수 없으니 비어 있다.
+     * 다만 방장이 관전 중이고 앉은 사람이 모두 준비했으면 모자라도 기다리는 것으로 친다
+     */
+    private List<String> waitingForHost() {
+        List<String> seated = seated();
+        if (playing()) return List.of();
+        List<String> ready = seated.stream().filter(s -> standby.contains(s) && !offline.contains(s)).toList();
+        boolean hostWatching = seatOf(host) == SPECTATOR && ready.size() == seated.size();
+        return seated.size() >= game.minPlayers || hostWatching ? ready : List.of();
+    }
+
+    /** 방장이 HOST_MS 동안 시작하지 않았다. 기다리던 사람 중 아무나 방장이 된다 */
+    void replaceHost() {
+        List<String> waiting = waitingForHost();
+        host = waiting.get(ThreadLocalRandom.current().nextInt(waiting.size()));
+        hostBy = 0; // 새 방장도 시간을 다 받는다. 지난 방장의 것을 물려받지 않는다
+        standby.remove(host); // 방장은 준비하지 않는다
+    }
+
+    /** 방장이 준비하지 않는 사람을 관전으로 옮긴다 */
     void bench(String session, int seat) {
         requireHostBeforeGame(session);
         if (nameAt(seat) == null || seats[seat].equals(host)) {
@@ -454,6 +507,7 @@ class Room {
         }
         reserved.remove(seats[seat]);
         seats[seat] = null;
+        hostBy = 0;
     }
 
     /** 관전자가 게임 중에 다음 판 자리를 예약하거나 취소한다. 빈자리 수만큼만 받는다 */
@@ -505,7 +559,7 @@ class Room {
     private List<String> firstPlace() {
         if (medley != null) return medley.top().stream().filter(s -> !offline.contains(s)).toList();
         List<Integer> scores = match.scores();
-        List<Integer> in = IntStream.range(0, scores.size()).filter(p -> !quit.contains(p)).boxed().toList();
+        List<Integer> in = IntStream.range(0, scores.size()).filter(p -> !quit.containsKey(p)).boxed().toList();
         int best = in.stream().mapToInt(scores::get).max().orElse(0);
         List<Integer> top = match.winner() != null ? List.of(match.winner()) : in.stream().filter(p -> scores.get(p) == best).toList();
         return top.stream().map(p -> seats[p]).filter(s -> s != null && !offline.contains(s)).toList();
@@ -535,6 +589,7 @@ class Room {
         requireHostBeforeGame(session);
         rules.validate();
         this.rules = rules;
+        hostBy = 0;
     }
 
     /** 그림 맞히기나 퀴즈에서 이 채팅이 정답이면 그 답, 아니면 null */
@@ -544,19 +599,30 @@ class Room {
     }
 
     /**
-     * 그림 맞히기에서 채팅이 제시어를 흘리는지. 정답 그대로가 아닌데 제시어가 들어 있으면 막는다.
+     * 그림 맞히기나 라이어 게임에서 채팅이 제시어를 흘리는지. 그림 맞히기는 정답 그대로가 아닌데 제시어가 들어 있으면 막는다.
      * 그리는 사람·관전자뿐 아니라 맞히는 사람이 "고양이인가?"처럼 쳐도 다른 사람에게 답이 보이기 때문이다
      */
     boolean leaksAnswer(String session, String text) {
+        if (match instanceof Liar l) return l.leaks(seatOf(session), text);
         return match instanceof Drawing d && d.mentions(text) && !d.isAnswer(seatOf(session), text);
     }
 
-    /** 퀴즈의 답을 친다. 틀렸으면 그 사람의 화면(Quiz.Card)에만 안내가 나온다 */
-    void answerQuiz(String session, String text) {
+    /** 퀴즈 입력칸에 친 글. 채팅으로도 보여줄 것이면 true이고, 틀렸다는 안내는 그 사람의 화면(Quiz.Card)에만 나온다 */
+    boolean answerQuiz(String session, String text) {
         if (!(match instanceof Quiz q)) {
             throw new IllegalArgumentException("퀴즈가 아닙니다.");
         }
-        q.answer(playerSeat(session), text);
+        boolean chat = q.answer(playerSeat(session), text);
+        played();
+        return chat;
+    }
+
+    /** 라이어 게임 입력칸에 쓴 설명이나 라이어가 맞혀 보는 제시어 */
+    void speak(String session, String text) {
+        if (!(match instanceof Liar l)) {
+            throw new IllegalArgumentException("라이어 게임이 아닙니다.");
+        }
+        l.speak(playerSeat(session), text);
         played();
     }
 
@@ -624,6 +690,16 @@ class Room {
         return winner;
     }
 
+    /** 겨룬 사람 없이 끝났는지: 모두 기권했거나(혼자 하다 그만둠) 판을 치웠다. 공동 1등이나 무승부가 아니다 */
+    boolean nobodyLeft() {
+        return match == NONE || quit.size() >= dealt;
+    }
+
+    /** 비밀 값(View.session)의 주인인 세션 id. 이 방 사람이 아니면 null */
+    String sessionOf(String key) {
+        return keys.entrySet().stream().filter(e -> e.getValue().equals(key)).map(Map.Entry::getKey).findFirst().orElse(null);
+    }
+
     /** 방장의 세션 id */
     String host() {
         return host;
@@ -633,6 +709,10 @@ class Room {
         return deadline;
     }
 
+    long hostBy() {
+        return hostBy;
+    }
+
     boolean isOffline(String session) {
         return offline.contains(session);
     }
@@ -640,11 +720,6 @@ class Room {
     /** 지금 둘 사람의 닉네임. 차례가 없는 게임이면 null */
     String turnName() {
         return match.turn() < 0 || !match.playing() ? null : names.get(seats[match.turn()]);
-    }
-
-    /** 야추에서 시간을 넘기면 주사위부터 굴릴 차례인지 */
-    boolean unrolled() {
-        return match instanceof Yacht y && y.unrolled();
     }
 
     String nameOf(String session) {
@@ -672,7 +747,8 @@ class Room {
                 match.moves(), match.forbidden(),
                 match.playing(), winner, shownRules(), names.get(host), session.equals(host), seatOf(session),
                 match.winLine(), offline.stream().map(names::get).toList(),
-                deadline == 0 ? null : Math.max(0, deadline - System.currentTimeMillis()), session,
+                deadline == 0 ? null : Math.max(0, deadline - System.currentTimeMillis()),
+                hostBy == 0 ? null : Math.max(0, hostBy - System.currentTimeMillis()), keys.get(session),
                 match instanceof Bingo b ? b.boardFor(seat) : match.board(),
                 match.turn(),
                 match.legal(), match.movers(),
@@ -692,9 +768,14 @@ class Room {
                 match instanceof Snowball sb ? sb.table() : null,
                 match instanceof Quiz q ? q.card(seat) : null,
                 match instanceof ColorMix m ? m.card(seat) : null,
+                match instanceof TenSeconds ts ? ts.card(seat) : null,
+                match instanceof Sequence sq ? sq.card() : null,
+                match instanceof Liar l ? l.card(seat) : null,
+                match instanceof Blackjack bj ? bj.table() : null,
                 medley == null ? null : medley.card(seats, rules),
                 Stream.of(seats).map(s -> s != null && standby.contains(s)).toList(),
-                reserved.stream().map(names::get).toList(), reserved.contains(session), resigned, streak());
+                reserved.stream().map(names::get).toList(), reserved.contains(session), resigned, streak(),
+                IntStream.range(0, seats.length).mapToObj(quit::get).toList());
     }
 
     /** 수를 둔 뒤: 이겼으면 적어두고 다음 차례의 시간을 잰다 */
@@ -711,7 +792,7 @@ class Room {
         GameType game = shown();
         Rules rules = shownRules();
         if (match.deadline() != 0) {
-            // 반응속도·도토리 찾기·퀴즈·색 맞추기는 라운드마다, 짝 맞추기는 틀린 카드를, 야추는 대신 굴린 눈을 보여줄 때 게임이 마감을 정한다
+            // 반응속도·도토리 찾기·퀴즈·색 맞추기 같은 게임은 라운드마다, 짝 맞추기는 틀린 카드를, 야추는 대신 굴린 눈을 보여줄 때 게임이 마감을 정한다
             deadline = match.playing() ? match.deadline() : 0;
             return;
         }

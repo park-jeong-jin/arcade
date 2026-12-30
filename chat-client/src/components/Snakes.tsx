@@ -11,7 +11,8 @@ const JUMPS: Record<number, number> = {
 };
 const SNAKE = ['#5c940d', '#c2255c', '#6741d9', '#d9480f', '#087f5b', '#a61e4d', '#1864ab', '#846358'];
 const STEP_MS = 190, SLIDE_MS = 700;
-const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/** 숨은 탭은 타이머가 1초 이상으로 느려져 재생이 밀리니 기다리지 않는다 */
+const sleep = (ms: number) => new Promise((done) => document.hidden ? done(null) : setTimeout(done, ms));
 
 /** 칸의 중심. 왼쪽 아래 1에서 시작해 줄마다 방향이 바뀐다 */
 function center(n: number) {
@@ -97,7 +98,7 @@ export default function SnakesBoard({ room, canMove, onMove, children }: BoardPr
     if (running.current) return; // 재생 중이면 아래 반복문이 이어서 집어 간다
     const play = async () => {
       running.current = true;
-      while (mounted.current && seen.current < latest.current.moves.length) {
+      while (mounted.current && !document.hidden && seen.current < latest.current.moves.length) { // 숨은 탭이면 아래에서 최신 판으로 건너뛴다
         const i = seen.current++;
         const seat = latest.current.movers[i], roll = latest.current.moves[i];
         const put = (n: number) => setShown((s) => s.map((v, p) => (p === seat ? n : v)));

@@ -3,6 +3,9 @@ server:
   forward-headers-strategy: framework   # HTTPS를 앞단(Render 등)이 풀어 줘도 원래 주소를 알아서, 같은 주소에서 온 웹소켓을 허용한다
 
 spring:
+  jackson:
+    deserialization:
+      fail-on-null-for-primitives: false   # 화면은 안 쓰는 숫자(메시지의 timestamp 등)를 빼고 보낸다. 빠진 것은 0으로
   threads:
     virtual:
       enabled: true   # Java 21 가상 스레드 사용

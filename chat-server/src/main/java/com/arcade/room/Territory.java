@@ -13,6 +13,8 @@ import java.util.Set;
  * 땅 없이 판 테두리 아무 데서나 안쪽을 보고 시작하고, 움직이는 대로 선이 그어진다. 테두리도 공짜 길이 아니라 선을 그어야 한다.
  * 선이 내 선이나 내 땅에 닿아 한 바퀴가 완성되면 그 안이 통째로 내 땅이 된다(남의 땅도 먹는다). 남은 선은 지워진다.
  * 땅이 생기면 그 가장자리는 선 없이 다닌다: 아무것도 안 누르면 모퉁이도 알아서 돌고, 밖을 누르면 다시 선을 긋는다. 내 땅 속으로는 못 들어간다.
+ * 땅 가장자리에서 가던 쪽을 누르면 모퉁이에서 돌지 않고 곧장 나간다.
+ * 화면의 말은 서버보다 한 칸쯤 뒤에 있어서, 모퉁이를 막 지나 누른 것(방향 + LATE)은 마지막 한 걸음을 물러 그 모퉁이에서 꺾는다.
  * 벽에 막히면 선의 출발점에 가까운 쪽으로 꺾어 계속 간다. 남이 내 선을 밟거나, 서 있던 내 땅 가장자리를 남이 먹으면 다시 나온다(respawn).
  * 점수는 땅 칸 수, 게임 전체에 시간 하나(Room이 rules.drawSeconds로 잰다).
  * board는 칸마다 0 빈칸, 주인 자리 + 1. moves()는 자리마다 지금 꼭짓점(나갔으면 -1), lines()는 자리마다 긋는 중인 선(출발점부터의 꼭짓점들). 차례가 없다(turn -1)
@@ -23,12 +25,18 @@ class Territory extends ScoreGame {
     private static final int[] DX = {0, 1, 0, -1}, DY = {-1, 0, 1, 0};
     /** 변의 종류: 못 가는 곳, 내 땅 가장자리, 가면 선이 그어지는 곳 */
     private static final int BLOCKED = 0, RAIL = 1, FREE = 2;
+    /** 방향에 더해 보내면 방금 지난 모퉁이에서 꺾겠다는 뜻 */
+    static final int LATE = 4;
 
     private final int[] board = new int[CELLS];
     private final int[] at, dir;
     private final List<List<Integer>> lines = new ArrayList<>();
     private final List<ArrayDeque<Integer>> turns = new ArrayList<>(); // 아직 안 쓴 방향 전환 (빠른 연타를 위해 2개까지)
+    private final Step[] last; // 무를 수 있는 마지막 한 걸음. 없으면 null
     private final Random random;
+
+    /** 떠난 꼭짓점과 그때의 방향, 선의 길이 */
+    private record Step(int from, int dir, int line) {}
 
     Territory(int players) {
         this(players, spots(players, new Random()), new Random());
@@ -58,6 +66,7 @@ class Territory extends ScoreGame {
         this.random = random;
         at = new int[players];
         dir = new int[players];
+        last = new Step[players];
         for (int p = 0; p < players; p++) {
             at[p] = spots[p][1] * VW + spots[p][0];
             dir[p] = spots[p][2];
@@ -69,14 +78,34 @@ class Territory extends ScoreGame {
     @Override
     public void place(int player, int cell) {
         requirePlaying();
+        if (out[player] || cell < 0 || cell >= 2 * LATE || cell >= LATE && turnBack(player, cell - LATE)) return;
+        int d = cell % LATE;
         ArrayDeque<Integer> q = turns.get(player);
-        int last = q.isEmpty() ? dir[player] : q.peekLast();
-        // 선을 긋는 중에 뒤로 돌면 내 선이라 멈추기만 하니 무시한다
-        boolean back = cell == (last + 2) % 4 && !lines.get(player).isEmpty();
-        if (out[player] || cell < 0 || cell > 3 || cell == last || back || q.size() >= 2) {
-            return;
+        int ahead = q.isEmpty() ? dir[player] : q.peekLast();
+        boolean drawing = !lines.get(player).isEmpty();
+        // 선을 긋는 중에는 가던 쪽은 이미 가고 있고, 뒤로 돌면 내 선이라 멈추기만 하니 무시한다
+        if (d == ahead && (drawing || !q.isEmpty()) || d == (ahead + 2) % 4 && drawing || q.size() >= 2) return;
+        q.add(d);
+    }
+
+    /** 마지막 한 걸음을 무르고 그 자리에서 d로 간다. 못 무르면 false (그러면 다음 모퉁이에서 꺾인다) */
+    private boolean turnBack(int p, int d) {
+        Step s = last[p];
+        if (s == null || d == dir[p]) return false;
+        // 선을 긋던 중이면 뒤로는 못 돌고, 땅에 있었으면 그사이 그 땅을 빼앗기지 않았어야 한다
+        if (s.line > 0 ? d == (s.dir + 2) % 4 : !onEdge(s.from, p)) return false;
+        int now = at[p];
+        at[p] = s.from;
+        if (kind(p, d) == BLOCKED) {
+            at[p] = now;
+            return false;
         }
-        q.add(cell);
+        List<Integer> line = lines.get(p);
+        line.subList(s.line, line.size()).clear();
+        turns.get(p).clear();
+        last[p] = null;
+        step(p, d);
+        return true;
     }
 
     /** 모두 한 칸씩 움직인다 */
@@ -84,15 +113,28 @@ class Territory extends ScoreGame {
         if (!playing()) return;
         for (int p = 0; p < at.length; p++) {
             if (out[p]) continue;
-            step(p, lines.get(p).isEmpty() ? alongRail(p) : drawing(p));
+            int presses = turns.get(p).size();
+            Step s = new Step(at[p], dir[p], lines.get(p).size());
+            int d = s.line == 0 ? alongRail(p) : drawing(p);
+            boolean pressed = turns.get(p).size() < presses;
+            last[p] = null;
+            // 누른 대로 꺾은 걸음이나, 땅을 먹거나 남의 선을 끊은 걸음은 무르지 않는다
+            if (!step(p, d) && !pressed) last[p] = s;
         }
     }
 
     /** 내 땅 가장자리에서 갈 방향. 누른 쪽으로 갈 수 있으면 그쪽, 아니면 가장자리를 따라 앞, 옆, 뒤. 누르지 않으면 밖으로 나가지 않는다 */
     private int alongRail(int p) {
-        Integer want = turns.get(p).poll();
+        ArrayDeque<Integer> q = turns.get(p);
+        int d = dir[p];
+        // 가던 쪽을 누른 것은 땅이 끝나는 모퉁이까지 기억한다. 그사이 다른 쪽을 누르면 그쪽
+        if (kind(p, d) == RAIL && !q.isEmpty() && q.peek() == d) {
+            if (q.size() == 1) return d;
+            q.poll();
+        }
+        Integer want = q.poll();
         if (want != null && kind(p, want) != BLOCKED) return want;
-        int d = dir[p], right = (d + 1) % 4, left = (d + 3) % 4;
+        int right = (d + 1) % 4, left = (d + 3) % 4;
         if (kind(p, d) == RAIL) return d;
         return kind(p, right) == RAIL ? right : kind(p, left) == RAIL ? left : (d + 2) % 4;
     }
@@ -112,7 +154,8 @@ class Territory extends ScoreGame {
         return a < 0 ? Integer.MAX_VALUE : Math.abs(a % VW - b % VW) + Math.abs(a / VW - b / VW);
     }
 
-    private void step(int p, int d) {
+    /** d로 한 칸 간다. 땅이 생기거나 누가 다시 나와서 무를 수 없으면 true */
+    private boolean step(int p, int d) {
         List<Integer> line = lines.get(p);
         boolean free = kind(p, d) == FREE;
         int to = next(at[p], d);
@@ -123,13 +166,22 @@ class Territory extends ScoreGame {
         }
         at[p] = to;
         dir[p] = d;
+        boolean changed = false;
         // 남의 선을 밟았다
         for (int q = 0; q < at.length; q++) {
             int i = lines.get(q).indexOf(to);
             // 내 땅에서 나온 선의 출발점은 땅 가장자리라 밟아도 된다
-            if (q != p && lines.get(q).size() > 1 && (i > 0 || i == 0 && !onEdge(to, q))) respawn(q);
+            if (q != p && lines.get(q).size() > 1 && (i > 0 || i == 0 && !onEdge(to, q))) {
+                respawn(q);
+                changed = true;
+            }
         }
-        if (free && (loop || onEdge(to, p))) close(p);
+        if (free && (loop || onEdge(to, p))) {
+            close(p);
+            if (!onEdge(to, p)) respawn(p); // 빼앗겼던 구멍을 메우면 선 자리가 내 땅 속이 되어 갇힌다
+            changed = true;
+        }
+        return changed;
     }
 
     /** 지금 꼭짓점에서 d 쪽 변: 판 밖이나 내 땅 속이면 BLOCKED, 내 땅 가장자리면 RAIL, 나머지(판 테두리 포함)는 FREE */
@@ -195,6 +247,7 @@ class Territory extends ScoreGame {
     private void respawn(int q) {
         lines.get(q).clear();
         turns.get(q).clear();
+        last[q] = null;
         List<Integer> land = new ArrayList<>(), empty = new ArrayList<>(), wall = new ArrayList<>();
         for (int v = 0; v < VW * (H + 1); v++) {
             if (onEdge(v, q)) land.add(v);

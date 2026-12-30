@@ -26,6 +26,8 @@ class Alkkagi implements Game {
     static final int BIG_R = 36;
     static final double HEAVY = 1.5;
     static final double MAX_PULL = 240, POWER = 7.5, FRICTION = 1100, BOUNCE = 0.9, DT = 1.0 / 120;
+    /** 판에 그린 줄 간격. 가운데부터 맨 바깥 줄(변에서 60 안쪽)까지 9칸이라 바둑판처럼 19줄. 클라이언트 GRID와 같다 */
+    static final double GRID = (SIZE / 2.0 - 60) / 9;
     static final int FRAME_EVERY = 3; // 40fps로 기록
     static final int TICK_MS = 50, COOLDOWN_MS = 500;
     static final int TURN = 0, REALTIME = 1, TOGETHER = 2;
@@ -82,12 +84,12 @@ class Alkkagi implements Game {
         int n = players * STONES;
         x = new double[n]; y = new double[n]; vx = new double[n]; vy = new double[n];
         radius = new double[n]; mass = new double[n]; alive = new boolean[n];
-        // 자리의 변에서 안쪽으로 depth만큼 들어와 변을 따라 늘어선다. 옆 자리 돌과 닿지 않게 사람이 많을수록 좁게
-        double depth = SIZE * 0.3;
-        double half = Math.min(SIZE * (STONES - 1.0) / (2 * (STONES + 1)), depth * Math.tan(0.7 * Math.PI / players));
+        // 자기 변의 맨 바깥 줄 바로 안쪽 줄에, 줄이 만나는 점마다 맞춰 늘어선다. 육각형은 줄이 비스듬히 만나 간격이 조금 넓다
+        double depth = 8 * GRID;
+        double gap = players == 2 ? 3 * GRID : players == 3 ? 2 * GRID / Math.sin(Math.PI / 3) : 2 * GRID;
         for (int i = 0; i < n; i++) {
             int seat = i / STONES, col = i % STONES;
-            double ux = nx[2 * seat], uy = ny[2 * seat], w = -half + col * 2 * half / (STONES - 1);
+            double ux = nx[2 * seat], uy = ny[2 * seat], w = (col - STONES / 2) * gap;
             x[i] = SIZE / 2.0 + ux * depth + uy * w;
             y[i] = SIZE / 2.0 + uy * depth - ux * w;
             boolean big = col == STONES / 2;
@@ -96,7 +98,11 @@ class Alkkagi implements Game {
             alive[i] = true;
         }
         // 장애물: 위쪽(y 0.3~0.48)에 하나 뽑고 판 중심으로 사람 수만큼 돌려 놓는다. 판 안에, 서로와 돌에 겹치지 않게 몇 번 다시 뽑는다
-        for (int g = 0, tries = 0; g < BLOCK_PAIRS[blockSetting] && tries < 200; tries++) {
+        for (int g = 0, tries = 0; g < BLOCK_PAIRS[blockSetting] && tries < 20000; tries++) {
+            if (tries % 100 == 99) { // 먼저 놓은 것 때문에 자리가 안 나면 처음부터 다시
+                blocks.clear();
+                g = 0;
+            }
             int r = 34 + random.nextInt(24);
             int bx = 130 + random.nextInt(SIZE - 260) - SIZE / 2, by = 300 + random.nextInt(180) - SIZE / 2;
             List<Block> group = new ArrayList<>();
@@ -111,7 +117,7 @@ class Alkkagi implements Game {
                 clear &= outside(a.x(), a.y()) < -r;
                 for (Block o : group.subList(j + 1, group.size())) clear &= Math.hypot(a.x() - o.x(), a.y() - o.y()) > 2 * r + 2 * R + 20;
                 for (Block o : blocks) clear &= Math.hypot(a.x() - o.x(), a.y() - o.y()) > r + o.r() + 2 * R + 20;
-                for (int i = 0; i < n; i++) clear &= Math.hypot(a.x() - x[i], a.y() - y[i]) > r + radius[i] + 20;
+                for (int i = 0; i < n; i++) clear &= Math.hypot(a.x() - x[i], a.y() - y[i]) > r + radius[i] + 60; // 바로 앞을 막으면 튕기자마자 되돌아와 떨어진다
             }
             if (!clear) continue;
             blocks.addAll(group);
@@ -163,7 +169,7 @@ class Alkkagi implements Game {
             throw new IllegalArgumentException("내 돌을 골라주세요.");
         }
         double len = Math.hypot(dx, dy);
-        if (!(len >= 5)) throw new IllegalArgumentException("돌을 당겼다 놓아주세요."); // NaN도 여기서 막힌다
+        if (!Double.isFinite(len) || len < 5) throw new IllegalArgumentException("돌을 당겼다 놓아주세요.");
         if (mode == REALTIME && clock.getAsLong() < readyAt[player]) return; // 쿨다운 중 연타는 조용히 무시
         if (mode == TOGETHER) {
             if (pending[player] != null) return; // 한 라운드에 한 번

@@ -10,8 +10,8 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.IntSupplier;
 
 /**
- * 합 10 한 판. 17x10 판의 1~9 숫자를 모두 동시에 보고, 드래그한 사각형 안에 남은 숫자의 합이 10이면 지운다. 지운 개수가 점수.
- * 수는 사각형의 두 모서리 칸으로 cell = from * CELLS + to (순서 무관). 지운 칸(0)이 섞여도 남은 합만 10이면 된다.
+ * 합 10 한 판. 17x10 판의 1~9 숫자를 모두 동시에 보고, 드래그한 사각형 안에 남은 숫자의 합이 target(10, 규칙으로 11·12)이면 지운다. 지운 개수가 점수.
+ * 수는 사각형의 두 모서리 칸으로 cell = from * CELLS + to (순서 무관). 지운 칸(0)이 섞여도 남은 합만 맞으면 된다.
  * 서버가 지금 판에서 합을 다시 세니, 남이 먼저 지워 합이 바뀐 수는 거절된다. 그래서 동시에 둬도 따로 정리할 게 없다.
  * 지울 곳이 없어지면 남은 숫자의 자리만 섞고(SHUFFLES번까지), 그래도 없으면 새 판을 준다. 점수는 이어진다.
  * 게임 전체에 시간 하나(Room이 rules.drawSeconds로 잰다). 끝나면 점수로 승자를 정하고(공동 1등이면 무승부), 지울 수 있던 사각형을 legal로 보여준다.
@@ -19,25 +19,27 @@ import java.util.function.IntSupplier;
  */
 class SumTen extends ScoreGame {
 
-    static final int W = 17, H = 10, CELLS = W * H, SHUFFLES = 20;
+    static final int W = 17, H = 10, CELLS = W * H, SHUFFLES = 20, MIN_TARGET = 10, MAX_TARGET = 12;
 
     /** 지울 곳이 없어 판을 바꿨다. 알림을 보내려고 RoomController가 한 번 꺼내 간다 */
     enum Event { SHUFFLED, NEW_BOARD }
 
+    private final int target; // 만들 합
     private final int[] board; // 0 지움, 1~9 숫자
     private final int[] scores;
     private final List<Integer> moves = new ArrayList<>(); // 받아들인 수
     private final IntSupplier digits;                      // 새 판의 숫자
     private Event event;
 
-    SumTen(int players) {
-        this(players, new int[CELLS], () -> ThreadLocalRandom.current().nextInt(1, 10));
+    SumTen(int players, int target) {
+        this(players, target, new int[CELLS], () -> ThreadLocalRandom.current().nextInt(1, 10));
         refill();
     }
 
     /** 검사 코드(RoomCheck)에서 판과 새 판의 숫자를 정해 놓고 확인할 때 쓴다 */
-    SumTen(int players, int[] board, IntSupplier digits) {
+    SumTen(int players, int target, int[] board, IntSupplier digits) {
         super(players);
+        this.target = target;
         this.board = board.clone();
         this.scores = new int[players];
         this.digits = digits;
@@ -62,15 +64,15 @@ class SumTen extends ScoreGame {
                 if (board[y * W + x] > 0) count++;
             }
         }
-        if (sum != 10) {
-            throw new IllegalArgumentException("합이 10이 아닙니다.");
+        if (sum != target) {
+            throw new IllegalArgumentException("지울 수 있는 합은 " + target + "입니다.");
         }
         for (int y = y1; y <= y2; y++) {
             Arrays.fill(board, y * W + x1, y * W + x2 + 1, 0);
         }
         scores[player] += count;
         moves.add(cell);
-        if (!hasTen()) {
+        if (!hasSum()) {
             unstick();
         }
     }
@@ -98,7 +100,7 @@ class SumTen extends ScoreGame {
     }
 
     /**
-     * 끝난 뒤에만: 합이 10인 사각형들을 수와 같은 꼴(from * CELLS + to)로. 게임 중에 보내면 답을 알려주는 셈이라 비워 둔다.
+     * 끝난 뒤에만: 합이 target인 사각형들을 수와 같은 꼴(from * CELLS + to)로. 게임 중에 보내면 답을 알려주는 셈이라 비워 둔다.
      * 가장자리에 빈칸만 있는 사각형은 숫자에 딱 맞게 줄이면 같은 것이라 하나로 친다.
      * 전부 그리면 수십 개가 겹쳐 알아볼 수 없어서, 작은 것부터 서로 안 겹치게 고른다. 고른 것들은 모두 한꺼번에 지울 수 있었던 것이다
      */
@@ -109,7 +111,7 @@ class SumTen extends ScoreGame {
         int[] p = prefix();
         for (int y1 = 0; y1 < H; y1++) for (int y2 = y1; y2 < H; y2++)
             for (int x1 = 0; x1 < W; x1++) for (int x2 = x1; x2 < W; x2++) {
-                if (sum(p, x1, y1, x2, y2) != 10) continue;
+                if (sum(p, x1, y1, x2, y2) != target) continue;
                 int left = W, right = -1, top = H, bottom = -1;
                 for (int y = y1; y <= y2; y++) for (int x = x1; x <= x2; x++) {
                     if (board[y * W + x] == 0) continue;
@@ -139,12 +141,12 @@ class SumTen extends ScoreGame {
         return (b % W - a % W + 1) * (b / W - a / W + 1);
     }
 
-    /** 합이 10인 사각형이 하나라도 있는지. 누적합으로 사각형 8,415개를 하나씩 본다 */
-    private boolean hasTen() {
+    /** 합이 target인 사각형이 하나라도 있는지. 누적합으로 사각형 8,415개를 하나씩 본다 */
+    private boolean hasSum() {
         int[] p = prefix();
         for (int y1 = 0; y1 < H; y1++) for (int y2 = y1; y2 < H; y2++)
             for (int x1 = 0; x1 < W; x1++) for (int x2 = x1; x2 < W; x2++) {
-                if (sum(p, x1, y1, x2, y2) == 10) return true;
+                if (sum(p, x1, y1, x2, y2) == target) return true;
             }
         return false;
     }
@@ -180,7 +182,7 @@ class SumTen extends ScoreGame {
             for (int i = 0; i < values.length; i++) {
                 board[filled.get(i)] = values[i];
             }
-            if (hasTen()) {
+            if (hasSum()) {
                 event = Event.SHUFFLED;
                 return;
             }
@@ -189,12 +191,12 @@ class SumTen extends ScoreGame {
         event = Event.NEW_BOARD;
     }
 
-    /** 새 판. 무작위 170칸에 합 10이 없을 일은 사실상 없지만, 그래도 나올 때까지 다시 뽑는다 */
+    /** 새 판. 무작위 170칸에 지울 곳이 없을 일은 사실상 없지만, 그래도 나올 때까지 다시 뽑는다 */
     private void refill() {
         do {
             for (int i = 0; i < CELLS; i++) {
                 board[i] = digits.getAsInt();
             }
-        } while (!hasTen());
+        } while (!hasSum());
     }
 }

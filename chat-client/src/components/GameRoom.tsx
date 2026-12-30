@@ -397,7 +397,7 @@ export default function GameRoom({ room: state, chats, connected, send, onRemote
             <li key={i} className={`${playing && turn === i ? 'turn' : ''}${i === me ? ' mine' : ''}${ranked[0].key === key && points > 0 ? ' top' : ''}`}>
               <span className="rank">{place(key)}</span>
               <Mark game={game} seat={i} label={seats[i]} />
-              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{gaveUp(i) ? <em> · 기권</em> : room.sequence?.out[i] && <em> · 탈락</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
+              <span className="who">{streak(name)}{name}{i === me && <em> (나)</em>}{gaveUp(i) ? <em> · 기권</em> : (room.sequence?.out[i] || room.blackjack?.hands[i].out) && <em> · 탈락</em>}{room.offline.includes(name) && <em> · 연결 끊김</em>}</span>
               {rankClock(i)}
               <span className="value">{points}{unit}</span>
               {say(name)}

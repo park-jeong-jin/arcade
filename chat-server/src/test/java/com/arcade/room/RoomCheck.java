@@ -1515,10 +1515,11 @@ public class RoomCheck {
         check(room.leaksAnswer(knows, room.view(knows).liar().word()), "방 채팅으로도 못 흘린다");
     }
 
-    /** 숫자들로 카드 번호를 만든다. 뽑는 순서대로 */
-    private static java.util.List<Integer> deck(int... ranks) {
+    /** 숫자들로 카드 한 벌을 만든다. 사람마다 두 장, 딜러 두 장, 그 뒤로 뽑는 순서대로 적는다. 첫 장을 모두 돌린 뒤 둘째 장이 나오는 순서로 바꿔 준다 */
+    private static java.util.List<Integer> deck(int players, int... ranks) {
         java.util.List<Integer> cards = new java.util.ArrayList<>();
-        for (int r : ranks) cards.add(r - 1);
+        for (int k = 0; k < 2; k++) for (int p = 0; p < players; p++) cards.add(ranks[2 * p + k] - 1);
+        for (int i = 2 * players; i < ranks.length; i++) cards.add(ranks[i] - 1);
         for (int i = 0; i < 20; i++) cards.add(1);
         return cards;
     }
@@ -1527,12 +1528,13 @@ public class RoomCheck {
         check(Blackjack.total(java.util.List.of(0, 12)) == 21 && Blackjack.total(java.util.List.of(0, 13, 8)) == 21 && Blackjack.total(java.util.List.of(0, 12, 11)) == 21
                 && Blackjack.total(java.util.List.of(9, 10, 1)) == 22, "A는 1이나 11, 그림은 10");
         java.util.Deque<java.util.List<Integer>> decks = new java.util.ArrayDeque<>(java.util.List.of(
-                deck(1, 13, 10, 6, 10, 9, 10, 6, 5, 10), // 0 블랙잭, 1은 16에서 5를 받아 21, 2는 19. 딜러 16에서 10을 받아 넘김
-                deck(10, 5, 10, 9, 10, 8, 10, 10, 10), // 0은 15에서 10을 받아 넘김, 1은 19, 2는 18. 딜러 20
-                deck(5, 6, 10, 10, 10, 7, 10, 7, 10), // 0은 11에서 더블로 21, 1은 20, 2는 17. 딜러 17
-                deck(10, 10, 1, 13, 1, 12))); // 셋째가 나간 뒤. 1과 딜러가 블랙잭
+                deck(3, 1, 13, 10, 6, 10, 9, 10, 6, 5, 10), // 0 블랙잭, 1은 16에서 5를 받아 21, 2는 19. 딜러 16에서 10을 받아 넘김
+                deck(3, 10, 5, 10, 9, 10, 8, 10, 10, 10), // 0은 15에서 10을 받아 넘김, 1은 19, 2는 18. 딜러 20
+                deck(3, 5, 6, 10, 10, 10, 7, 10, 7, 10), // 0은 11에서 더블로 21, 1은 20, 2는 17. 딜러 17
+                deck(2, 10, 10, 1, 13, 1, 12))); // 셋째가 나간 뒤. 1과 딜러가 블랙잭
         long[] now = {0};
         Blackjack b = new Blackjack(3, 4, () -> now[0], decks::poll);
+        check(b.table().hands().stream().map(h -> h.cards()).toList().equals(java.util.List.of(java.util.List.of(0), java.util.List.of(9), java.util.List.of(9))) && b.table().dealer().isEmpty(), "걸기 전에는 각자 첫 장만. 딜러 카드는 아직");
         rejects(() -> b.place(0, 30), "없는 베팅");
         rejects(() -> b.place(0, 110), "가진 것보다 많이");
         b.place(0, Blackjack.HIT);
@@ -1553,31 +1555,75 @@ public class RoomCheck {
         check(t.phase() == Blackjack.Phase.SETTLE && t.dealerTotal() == 26 && t.dealer().size() == 3, "모두 멈추면 딜러가 17까지 받는다");
         check(b.scores().equals(java.util.List.of(175, 200, 110)) && t.hands().get(0).outcome() == Blackjack.Outcome.BLACKJACK, "블랙잭은 1.5배: " + b.scores());
         b.timeOut();
-        check(b.table().round() == 2 && b.table().hands().get(0).cards().isEmpty(), "다음 판");
+        check(b.table().round() == 2 && b.table().hands().get(0).cards().size() == 1, "다음 판도 첫 장부터");
         b.place(0, 50);
-        b.place(1, 200);
+        b.place(1, 50);
         b.place(2, 10);
         b.place(0, Blackjack.HIT);
         check(b.table().hands().get(0).total() == 25 && b.table().hands().get(0).done(), "넘기면 끝");
         b.timeOut();
-        check(b.scores().equals(java.util.List.of(125, 0, 100)), "시간이 끝나면 멈춘 것으로: " + b.scores());
+        check(b.scores().equals(java.util.List.of(125, 150, 100)), "시간이 끝나면 멈춘 것으로: " + b.scores());
         b.timeOut();
-        check(b.scores().get(1) == Blackjack.MIN_BET && b.table().hands().get(1).rescued() && !b.table().hands().get(0).rescued(), "칩이 떨어지면 10개를 채워 준다");
         b.place(0, 50);
-        b.place(1, 10);
+        b.place(1, 50);
         b.place(2, 100);
-        rejects(() -> b.place(1, Blackjack.DOUBLE), "칩이 모자라면 더블 못 함");
+        rejects(() -> b.place(2, Blackjack.DOUBLE), "칩이 모자라면 더블 못 함");
         b.place(0, Blackjack.DOUBLE);
         check(b.table().hands().get(0).bet() == 100 && b.table().hands().get(0).done(), "더블은 한 장만");
         b.place(1, Blackjack.STAND);
         b.resign(2);
-        check(b.scores().equals(java.util.List.of(225, 20, 100)) && b.table().phase() == Blackjack.Phase.SETTLE, "기다리던 사람이 나가면 바로 정산: " + b.scores());
+        check(b.scores().equals(java.util.List.of(225, 200, 100)) && b.table().phase() == Blackjack.Phase.SETTLE, "기다리던 사람이 나가면 바로 정산: " + b.scores());
         b.timeOut();
         b.place(0, 50);
         b.place(1, 20);
-        check(b.table().phase() == Blackjack.Phase.SETTLE && b.scores().get(0) == 175 && b.scores().get(1) == 20, "딜러 블랙잭이면 바로 끝, 같이 블랙잭이면 비김: " + b.scores());
+        check(b.table().phase() == Blackjack.Phase.SETTLE && b.scores().get(0) == 175 && b.scores().get(1) == 200, "딜러 블랙잭이면 바로 끝, 같이 블랙잭이면 비김: " + b.scores());
         b.timeOut();
-        check(!b.playing() && b.winner() == 0, "마지막 판 뒤 칩이 많은 사람이 승리");
+        check(!b.playing() && b.winner() == 1, "마지막 판 뒤 칩이 많은 사람이 승리");
+
+        // 칩이 다 떨어지면 탈락. 0은 첫 판에 다 잃고, 1과 2가 이어서 한다
+        java.util.Deque<java.util.List<Integer>> more = new java.util.ArrayDeque<>(java.util.List.of(
+                deck(3, 10, 5, 10, 9, 10, 9, 10, 8), deck(2, 10, 5, 10, 9, 10, 8)));
+        Blackjack broke = new Blackjack(3, 5, () -> now[0], more::poll);
+        broke.place(0, 100);
+        broke.place(1, 10);
+        broke.place(2, 10);
+        broke.timeOut();
+        check(broke.scores().equals(java.util.List.of(0, 110, 110)) && !broke.table().hands().get(0).out(), "결과를 보는 동안은 아직 탈락 아님: " + broke.scores());
+        broke.timeOut();
+        check(broke.playing() && broke.table().hands().get(0).out() && broke.table().round() == 2, "칩이 다 떨어지면 탈락");
+        broke.place(0, 10);
+        broke.place(1, 110);
+        broke.place(2, 10);
+        check(broke.table().hands().get(0).bet() == 0 && broke.table().hands().get(0).cards().isEmpty() && broke.table().phase() == Blackjack.Phase.PLAY, "탈락한 사람은 기다리지 않는다");
+        broke.timeOut();
+        broke.timeOut();
+        check(!broke.playing() && broke.winner() == 2, "한 명만 남으면 승리");
+        Blackjack all = new Blackjack(2, 5, () -> now[0], () -> deck(2, 10, 5, 10, 5, 10, 8));
+        all.place(0, 100);
+        all.place(1, 100);
+        all.timeOut();
+        all.timeOut();
+        check(!all.playing() && all.winner() == null && all.scores().equals(java.util.List.of(0, 0)), "한꺼번에 다 잃으면 비김");
+        // 열 개보다 적게 남아도 가진 만큼 건다
+        Blackjack few = new Blackjack(1, 9, () -> now[0], new java.util.ArrayDeque<>(java.util.List.of(
+                deck(1, 1, 13, 10, 8), deck(1, 10, 5, 10, 8), deck(1, 10, 5, 10, 8), deck(1, 10, 5, 10, 8), deck(1, 10, 5, 10, 8)))::poll);
+        few.place(0, 10); // 블랙잭 +15 -> 115
+        few.timeOut();
+        few.place(0, 50); // -> 65
+        few.place(0, Blackjack.STAND);
+        few.timeOut();
+        few.place(0, 50); // -> 15
+        few.place(0, Blackjack.STAND);
+        few.timeOut();
+        few.place(0, 10); // -> 5
+        few.place(0, Blackjack.STAND);
+        few.timeOut();
+        check(few.playing() && few.scores().equals(java.util.List.of(5)), "열 개보다 적게 남아도 계속: " + few.scores());
+        few.timeOut();
+        check(few.table().hands().get(0).bet() == 5, "시간을 넘기면 가진 만큼 건다");
+        few.timeOut();
+        few.timeOut();
+        check(!few.playing() && few.scores().equals(java.util.List.of(0)), "혼자 다 잃으면 끝");
 
         for (int i = 0; i < 200; i++) { // 여섯 명이 끝까지 받아도 카드가 모자라지 않는다
             Blackjack six = new Blackjack(6, 3);

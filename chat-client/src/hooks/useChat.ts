@@ -71,7 +71,7 @@ export const GAMES = {
   TENSEC: { label: "10초 맞추기", players: "1~6명", desc: "시계를 처음 2초만 보고, 10초라고 생각할 때 멈추기. 가장 가까운 사람이 1점" },
   SEQUENCE: { label: "순서 외우기", players: "2~6명", desc: "앞사람까지의 순서를 그대로 누르고 한 칸을 더해 넘기기. 틀리거나 한 칸에 5초를 넘기면 탈락, 마지막까지 남으면 승리" },
   LIAR: { label: "라이어 게임", players: "3~6명", desc: "제시어를 모르는 라이어 한 명을 찾아요. 한 줄씩 설명하고 투표하기. 라이어도 자기가 라이어인 줄 모르는 바보 모드도 있어요" },
-  BLACKJACK: { label: "블랙잭", players: "1~6명", desc: "칩 100개로 시작해 딜러보다 21에 가깝게. 21을 넘기면 져요. 끝날 때 칩이 가장 많으면 승리" },
+  BLACKJACK: { label: "블랙잭", players: "1~6명", desc: "첫 장을 보고 칩을 건 뒤, 딜러보다 21에 가깝게. 21을 넘기면 져요. 칩이 다 떨어지면 탈락, 끝날 때 가장 많으면 승리" },
   RANDOM: { label: "랜덤 게임", players: "2~6명", desc: "지금 인원으로 할 수 있는 게임이 무작위로 이어져요. 판마다 내가 이긴 사람 수만큼 점수, 마지막 판은 2배" },
   ARROWS: { label: "화살표", players: "1~6명", desc: "모두 같은 화살표를 순서대로 누르기. 맞으면 +1, 틀리면 -1" },
 };
@@ -300,13 +300,13 @@ export interface LiarCard {
   past: number[];
 }
 
-/** 블랙잭의 이번 판(서버 Blackjack.Table). 카드 번호는 원카드와 같고 딜러의 덮인 카드는 -1. outcome과 gain은 결과를 보여주는 동안만 */
+/** 블랙잭의 이번 판(서버 Blackjack.Table). 카드 번호는 원카드와 같고 딜러의 덮인 카드는 -1. outcome과 gain은 결과를 보여주는 동안만, out은 빠졌는지(탈락이나 기권) */
 export interface BlackjackTable {
   round: number;
   phase: "BET" | "PLAY" | "SETTLE";
   dealer: number[];
   dealerTotal: number;
-  hands: { bet: number; cards: number[]; total: number; done: boolean; outcome: "BLACKJACK" | "WIN" | "PUSH" | "LOSE" | "BUST" | null; gain: number; rescued: boolean }[];
+  hands: { bet: number; cards: number[]; total: number; done: boolean; outcome: "BLACKJACK" | "WIN" | "PUSH" | "LOSE" | "BUST" | null; gain: number; out: boolean }[];
 }
 
 /** 눈싸움 판(서버 Snowball.Table). wind는 -10~10이고 양수면 오른쪽. shot은 방금 던진 것, part는 맞은 부위(0 머리, 1 몸통, 2 밑동, -1 빗나감), frames는 눈덩이의 [x, y, x, y, ...] (40fps) */

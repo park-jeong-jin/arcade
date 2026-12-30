@@ -16,7 +16,7 @@ const Bet = ({ n }: { n: number }) => (
   <span className="bj-bet"><span aria-hidden="true">{Array.from({ length: Math.min(8, Math.max(1, Math.floor(n / 10))) }, (_, i) => <i key={i} />)}</span>{n}칩</span>
 );
 
-/** 블랙잭: 야추와 같은 초록 천. 위에 딜러, 가운데 크게 내 패, 양옆에 다른 사람. 모두 동시에 걸고 받는다. 계산은 서버 Blackjack이 한다 */
+/** 블랙잭: 야추와 같은 초록 천. 위에 딜러, 가운데 크게 내 패, 양옆에 다른 사람. 첫 장을 보고 모두 동시에 걸고 받는다. 계산은 서버 Blackjack이 한다 */
 export default function BlackjackBoard({ room, table: t, canMove, onMove, children }: BoardProps & { table: BlackjackTable }) {
   const settled = t.phase === 'SETTLE';
   // 딜러의 둘째 카드부터 차례로 뒤집고, 결과는 다 뒤집은 뒤에 보인다
@@ -26,7 +26,7 @@ export default function BlackjackBoard({ room, table: t, canMove, onMove, childr
   const chips = room.scores[room.me] ?? 0;
   const others = room.players.flatMap((name, i) => (name === null || i === room.me ? [] : [i]));
   const half = Math.ceil(others.length / 2);
-  const betting = canMove && !!me && t.phase === 'BET' && me.bet === 0, acting = canMove && !!me && t.phase === 'PLAY' && !me.done;
+  const betting = canMove && !!me && !me.out && t.phase === 'BET' && me.bet === 0, acting = canMove && !!me && t.phase === 'PLAY' && !me.done;
 
   const seat = (i: number) => {
     const h: Hand = t.hands[i];
@@ -34,18 +34,25 @@ export default function BlackjackBoard({ room, table: t, canMove, onMove, childr
     return (
       <li key={i} className={`${i === room.me ? 'mine' : ''}${h.total > 21 ? ' bust' : ''}`}>
         <strong className="bj-who"><i className={`swatch m${i}`} />{room.players[i]}{i === room.me && ' (나)'}</strong>
-        {h.cards.length > 0 ? <div className="bj-cards">{h.cards.map((card) => <span key={`${t.round} ${card}`} className="bj-card"><Card card={card} /></span>)}</div>
-          : <div className="bj-empty">{i === room.me && betting && (me?.rescued ? <>칩이 떨어져서<br />10개를 받았어요</> : <>얼마를<br />걸까요?</>)}</div>}
+        {h.cards.length > 0 ? (
+          <div className="bj-cards">
+            {h.cards.map((card) => <span key={`${t.round} ${card}`} className="bj-card"><Card card={card} /></span>)}
+            {t.phase === 'BET' && i === room.me && <span className="bj-slot">{betting && <>얼마를<br />걸까요?</>}</span>}
+          </div>
+        )
+          : <div className="bj-empty">{h.out && !quit && '탈락'}</div>}
         <div className="bj-info">
-          {h.total > 0 && <b>{h.total}</b>}
+          {t.phase !== 'BET' && h.total > 0 && <b>{h.total}</b>}
           {h.outcome ? <span className={`bj-outcome bj-late ${h.gain > 0 ? 'up' : h.gain < 0 ? 'down' : ''}`} style={after}>{OUTCOMES[h.outcome]}{h.gain !== 0 && ` ${h.gain > 0 ? '+' : '−'}${Math.abs(h.gain)}`}</span>
             : h.bet > 0 && <Bet n={h.bet} />}
         </div>
-        {i !== room.me && <small>{quit ? '기권' : settled || !room.playing ? '' : t.phase === 'BET' ? (h.bet > 0 ? '걸었어요' : '고민 중…') : h.total > 21 ? '넘겼어요' : h.done ? '멈췄어요' : '받는 중…'}</small>}
+        {i !== room.me && <small>{quit ? '기권' : h.out ? '탈락' : settled || !room.playing ? '' : t.phase === 'BET' ? (h.bet > 0 ? '걸었어요' : '고민 중…') : h.total > 21 ? '넘겼어요' : h.done ? '멈췄어요' : '받는 중…'}</small>}
       </li>
     );
   };
-  const hint = !room.playing ? '' : settled ? (t.round < room.rules.rounds ? `곧 ${t.round + 1}번째 판이 시작돼요` : '마지막 판이 끝났어요')
+  const hint = !room.playing ? '' : settled ? (t.round < room.rules.rounds ? '곧 다음 판이 시작돼요' : '마지막 판이 끝났어요')
+    : me?.out && canMove ? '칩이 다 떨어졌어요. 끝날 때까지 구경해요'
+    : me && canMove && me.total > 21 ? '21을 넘겨서 졌어요. 딜러가 넘겨도 못 돌려받아요' // 먼저 넘긴 쪽이 진다
     : me && canMove ? '다른 사람을 기다리는 중…' : t.phase === 'BET' ? '모두 거는 중…' : '모두 받는 중…';
   return (
     <div className="stage blackjack">

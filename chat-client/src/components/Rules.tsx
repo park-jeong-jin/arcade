@@ -64,7 +64,7 @@ export function ruleSummary(game: GameType, r: Rules) {
 const ROUND_NOTES: Partial<Record<GameType, string>> = {
   TENSEC: '라운드마다 10초에 가장 가까운 사람이 1점',
   LIAR: '못 잡으면 라이어 2점, 잡혀도 제시어를 맞히면 1점. 잡으면 나머지가 1점씩',
-  BLACKJACK: '칩 100개로 시작해요. 다 떨어지면 10개를 다시 받아요',
+  BLACKJACK: '칩 100개로 시작해요. 첫 장을 보고 걸고, 다 떨어지면 탈락이에요',
 };
 
 /** 고를 수 있는 값에 지금 값을 넣는다. 그림 맞히기와 타자 대결이 같은 설정을 쓰는데 목록이 달라서, 없으면 화면과 서버 값이 어긋난다 */

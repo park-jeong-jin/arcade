@@ -920,6 +920,8 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .bj-me .card { width: clamp(64px, 14vh, 100px); }
 .bj-me .bj-cards:has(:nth-child(4)) .card { width: 70px; }
 .bj-me .bj-cards:has(:nth-child(6)) .bj-card + .bj-card { margin-left: -30px; }
+/* 첫 장 옆, 둘째 장이 올 자리 */
+.bj-me .bj-slot { display: grid; place-items: center; width: clamp(64px, 14vh, 100px); border-color: #ffd43b; color: #fff; font: 18px/1.35 var(--retro); text-align: center; white-space: nowrap; }
 .bj-me .bj-empty { width: 176px; height: 112px; border-color: #ffd43b; }
 .bj-me .bj-info b { background: #ffd43b; font-size: 28px; }
 .bj-me .bj-outcome { font-size: 23px; }
@@ -932,7 +934,7 @@ button.plain.danger:enabled:hover { background: #fee2e2; }
 .many li:not(.mine) .bj-cards:has(:nth-child(4)) .bj-card + .bj-card { margin-left: -24px; }
 .bj-table.many .bj-empty { height: 56px; }
 .bj-table.many .bj-me .bj-empty { width: 176px; height: 112px; }
-.bj-table.many .bj-me .card { width: clamp(56px, 12vh, 84px); }
+.bj-table.many .bj-me :is(.card, .bj-slot) { width: clamp(56px, 12vh, 84px); }
 .bj-foot { display: grid; place-items: center; width: 100%; min-height: 60px; }
 .bj-foot p { margin: 0; color: #fff; font: 20px/1.3 var(--retro); }
 .bj-actions { display: flex; justify-content: center; gap: 12px; }
